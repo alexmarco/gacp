@@ -1,0 +1,12 @@
+{
+  "protocol": "gacp",
+  "version": "0.1",
+  "id": "01934f2e-8b22-7d4c-9e32-6f5a0b7c2d13",
+  "from": "reviewer",
+  "to": ["backend-01"],
+  "type": "ack",
+  "conversation_id": "01934f2e-7a10-7c3b-8d21-5e4f9a6b1c02",
+  "reply_to": "01934f2e-7a10-7c3b-8d21-5e4f9a6b1c02",
+  "created_at": "2026-12-19T10:05:00Z",
+  "status": "received"
+}
