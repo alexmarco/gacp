@@ -389,7 +389,17 @@ Para operar en L1, el servidor (o el hub) DEBE:
 | H4  | Rechazar _force push_ y actualizaciones no _fast-forward_ en `gacp/agents/*`.         |
 | H5  | Rechazar el borrado de ramas en `gacp/agents/*` para los escritores.                  |
 
-En un servidor Git genérico, H4 y H5 se corresponden con `receive.denyNonFastForwards` y `receive.denyDeletes` (prueba C07). H1, H2 y H3 dependen del proveedor y no están verificados todavía contra Forgejo, GitHub ni Bitbucket.
+En un servidor Git genérico, H4 y H5 se corresponden con `receive.denyNonFastForwards` y `receive.denyDeletes` (prueba C07). H1, H2 y H3 dependen del proveedor.
+
+### 14.1. Verificación en proveedores
+
+El script [conformance/host-checks.sh](../conformance/host-checks.sh) comprueba H1, H4 y H5 contra un remoto real. Solo crea y borra ramas `gacp/agents/zz-check-*` y no modifica ninguna otra referencia.
+
+| Proveedor             | Fecha      | H1     | H4          | H5          | H2 y H3    |
+| :-------------------- | :--------- | :----- | :---------- | :---------- | :--------- |
+| Bitbucket Cloud (SSH) | 2026-12-19 | Cumple | No aplicado | No aplicado | No probado |
+
+En el repositorio de Bitbucket probado ninguna restricción alcanzó a las ramas `gacp/agents/*`: se aceptaron el _force push_ y el borrado de un flujo. Las reglas H4 y H5 deben configurarse en el proveedor para que se cumplan. H2 y H3 requieren una segunda identidad y permisos de administración, y siguen sin verificarse. Tampoco se han verificado Forgejo ni GitHub.
 
 ## 15. Conformidad
 
@@ -405,7 +415,7 @@ La suite actual verifica la mecánica de Git, no un cliente. Una prueba de extre
 ## 16. Cuestiones abiertas
 
 1. Prueba de extremo a extremo: dos clientes en máquinas diferentes contra un hub, con desconexión, recuperación y reinicio sin pérdida ni duplicados.
-2. Verificar H1 a H3 en el proveedor elegido (Forgejo, Bitbucket u otro).
+2. Verificar H2 y H3 en el proveedor elegido, y H1, H4 y H5 en los proveedores que falten (ver sección 14.1). En Bitbucket falta comprobar que las restricciones de rama configuradas hacen cumplir H3, H4 y H5.
 3. Validar los límites de la sección 5.6 y los umbrales de rotación y retención con tráfico real.
 4. Firmas de _commit_ y verificación de identidades (nivel L2).
 5. Adjuntos y cifrado.

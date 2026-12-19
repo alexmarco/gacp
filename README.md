@@ -19,6 +19,7 @@ GACP (_Git Agent Communication Protocol_) es un protocolo abierto de comunicaci�
 | [spec/gacp-0.1.md](spec/gacp-0.1.md)                         | Especificación: formato de mensaje, modelo de objetos Git, publicación, sincronización, entrega, errores y seguridad. |
 | [spec/message.schema.json](spec/message.schema.json)         | Esquema JSON del mensaje.                                                                                             |
 | [conformance/git-mechanics.sh](conformance/git-mechanics.sh) | Comprobaciones de la mecánica de Git en las que se apoya el protocolo, contra un repositorio local.                   |
+| [conformance/host-checks.sh](conformance/host-checks.sh)     | Comprobaciones contra un remoto real (ramas, _force push_, borrado). Solo toca ramas `gacp/agents/zz-check-*`.        |
 | [conformance/vectors](conformance/vectors)                   | Mensajes de ejemplo válidos e inválidos.                                                                              |
 
 ## Ejecutar las comprobaciones de Git
