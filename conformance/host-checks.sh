@@ -39,7 +39,7 @@ gpush() {
   git push -q "$@" "$URL" "$refspec" >/dev/null 2>&1
 }
 
-others() { git ls-remote --heads "$URL" 2>/dev/null | grep -v ' refs/heads/gacp/agents/zz-check-' | sort; }
+others() { git ls-remote --heads "$URL" 2>/dev/null | grep -v 'refs/heads/gacp/agents/zz-check-' | sort; }
 
 cleanup() {
   local r
@@ -50,6 +50,10 @@ cleanup() {
   echo "== Cleanup"
   left=$(git ls-remote "$URL" "$PREFIX*" 2>/dev/null | wc -l | tr -d ' ')
   echo "test refs left on the remote: $left"
+  if [ "$left" -gt 0 ]; then
+    echo "A delete restriction is probably active (H5). Remove it, then delete these refs:"
+    git ls-remote "$URL" "$PREFIX*" 2>/dev/null | cut -f2
+  fi
   if [ "$(others | sha256sum)" = "$BEFORE" ]; then
     echo "all other refs unchanged"
   else

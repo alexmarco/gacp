@@ -395,11 +395,16 @@ En un servidor Git genérico, H4 y H5 se corresponden con `receive.denyNonFastFo
 
 El script [conformance/host-checks.sh](../conformance/host-checks.sh) comprueba H1, H4 y H5 contra un remoto real. Solo crea y borra ramas `gacp/agents/zz-check-*` y no modifica ninguna otra referencia.
 
-| Proveedor             | Fecha      | H1     | H4          | H5          | H2 y H3    |
-| :-------------------- | :--------- | :----- | :---------- | :---------- | :--------- |
-| Bitbucket Cloud (SSH) | 2026-12-19 | Cumple | No aplicado | No aplicado | No probado |
+| Proveedor                                 | Fecha      | H1     | H4          | H5          | H2 y H3    |
+| :---------------------------------------- | :--------- | :----- | :---------- | :---------- | :--------- |
+| Bitbucket Cloud (SSH), sin restricciones  | 2026-12-19 | Cumple | No aplicado | No aplicado | No probado |
+| Bitbucket Cloud (SSH), con reglas de rama | 2026-12-20 | Cumple | Cumple      | Cumple      | No probado |
 
-En el repositorio de Bitbucket probado ninguna restricción alcanzó a las ramas `gacp/agents/*`: se aceptaron el _force push_ y el borrado de un flujo. Las reglas H4 y H5 deben configurarse en el proveedor para que se cumplan. H2 y H3 requieren una segunda identidad y permisos de administración, y siguen sin verificarse. Tampoco se han verificado Forgejo ni GitHub.
+Sin restricciones, Bitbucket aceptó el _force push_ y el borrado de un flujo. Las reglas H4 y H5 deben configurarse en el proveedor.
+
+En la segunda ejecución se crearon, mediante la API REST de Bitbucket Cloud, dos restricciones de rama de tipo `force` (impide reescribir el historial) y `delete` (impide borrar la rama), con selector `glob` y patrón `gacp/agents/zz-check-*`. El `*` alcanzó a una rama con barras intermedias (`gacp/agents/<instancia>/e000001`). Con las reglas activas, el _force push_ y el borrado se rechazaron. Después se eliminaron las reglas, y la rama de prueba se borró en un paso aparte, porque la regla `delete` también impide que el propio script la limpie.
+
+H2 y H3 requieren una segunda identidad con acceso al repositorio y siguen sin verificarse. La regla de tipo `push` permite listar usuarios con permiso de escritura, pero no se ha probado que sirva para dar a cada instancia su propio flujo. Tampoco se han verificado Forgejo ni GitHub.
 
 ## 15. Conformidad
 
@@ -415,7 +420,7 @@ La suite actual verifica la mecánica de Git, no un cliente. Una prueba de extre
 ## 16. Cuestiones abiertas
 
 1. Prueba de extremo a extremo: dos clientes en máquinas diferentes contra un hub, con desconexión, recuperación y reinicio sin pérdida ni duplicados.
-2. Verificar H2 y H3 en el proveedor elegido, y H1, H4 y H5 en los proveedores que falten (ver sección 14.1). En Bitbucket falta comprobar que las restricciones de rama configuradas hacen cumplir H3, H4 y H5.
+2. Verificar H2 y H3 en el proveedor elegido, y H1, H4 y H5 en los proveedores que falten (ver sección 14.1). En Bitbucket H1, H4 y H5 están verificados con reglas de rama; falta H3.
 3. Validar los límites de la sección 5.6 y los umbrales de rotación y retención con tráfico real.
 4. Firmas de _commit_ y verificación de identidades (nivel L2).
 5. Adjuntos y cifrado.
