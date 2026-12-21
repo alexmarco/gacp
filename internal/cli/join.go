@@ -56,6 +56,11 @@ func newJoinCommand(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// The hub copy is protected from now on (spec 13.3). A hook that is in
+			// the way, such as a shared core.hooksPath, does not undo the join.
+			if _, _, err := installHook(""); err != nil {
+				fmt.Fprintf(cmd.ErrOrStderr(), "Warning: the pre-push hook was not installed: %v\n", err)
+			}
 			switch result.Status {
 			case hub.JoinRequested, hub.JoinPending:
 				fmt.Fprintf(cmd.ErrOrStderr(), "An administrator must approve the request: gacp admin approve %s\n", result.Member)

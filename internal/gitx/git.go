@@ -82,6 +82,21 @@ func (r *Repo) output(args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
+// HooksDir returns the absolute hooks directory of the repository at path (a
+// bare repository or a working tree), honoring core.hooksPath.
+func HooksDir(path string) (string, error) {
+	cmd := exec.Command("git", "-C", path, "rev-parse", "--path-format=absolute", "--git-path", "hooks")
+	if CommandHook != nil {
+		CommandHook(cmd.Args[1:])
+	}
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("%s is not a git repository", path)
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
 // InitBare creates the bare repository and points origin at url. No fetch
 // refspec is configured: the client always fetches with explicit refspecs.
 func InitBare(dir, url string) (*Repo, error) {

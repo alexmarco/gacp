@@ -56,6 +56,10 @@ func TestUsageErrors(t *testing.T) {
 		{"admin", "revoke", "carla"},
 		{"admin", "add", "carla"},
 		{"admin", "add", "Bad Id", "--account", "Bad"},
+		{"status", "extra"},
+		{"doctor", "extra"},
+		{"hook", "install", "extra"},
+		{"hook", "pre-push"},
 	}
 	for _, args := range cases {
 		code, stdout, stderr := run(args...)
@@ -94,6 +98,8 @@ func TestProtocolErrorsMapToExitCodes(t *testing.T) {
 		protocol.ErrNotFound:           ExitNotFound,
 		protocol.ErrMemberTaken:        ExitConflict,
 		protocol.ErrAlreadyConfigured:  ExitConflict,
+		protocol.ErrHookExists:         ExitConflict,
+		protocol.ErrProblemsFound:      ExitFailure,
 		"E_FUTURE_CODE":                ExitFailure,
 	}
 	for code, want := range cases {
@@ -119,5 +125,27 @@ func TestAccountFromURL(t *testing.T) {
 		if got := accountFromURL(raw); got != want {
 			t.Errorf("%s: got %q, want %q", raw, got, want)
 		}
+	}
+}
+
+// Without a configured client, status, doctor and hook install fail with the
+// command to run, and read nothing else.
+func TestCommandsNeedAConfiguredClient(t *testing.T) {
+	t.Setenv("GACP_HOME", t.TempDir())
+	for _, args := range [][]string{{"status"}, {"doctor"}, {"doctor", "--fix"}, {"hook", "install"}} {
+		code, stdout, stderr := run(append(args, "--json")...)
+		if code != ExitConflict || stdout != "" || !strings.Contains(stderr, string(protocol.ErrNotConfigured)) {
+			t.Errorf("%v: code=%d stdout=%q stderr=%q", args, code, stdout, stderr)
+		}
+	}
+}
+
+func TestHookInstallHelpExplainsTheLimits(t *testing.T) {
+	code, stdout, _ := run("hook", "--help")
+	if code != ExitOK || !strings.Contains(stdout, "--no-verify") || !strings.Contains(stdout, "install") {
+		t.Errorf("code=%d stdout=%q", code, stdout)
+	}
+	if _, listing, _ := run("hook", "--help"); strings.Contains(listing, "pre-push <remote>") {
+		t.Error("the pre-push entry point is for git and should stay hidden")
 	}
 }

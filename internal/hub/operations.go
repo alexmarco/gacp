@@ -116,6 +116,11 @@ func (c *Client) Sync() (SyncResult, error) {
 	if result.Pending, err = c.countPending(); err != nil {
 		return result, err
 	}
+	if remote != nil {
+		if err := c.recordObservation(remote, offline == nil); err != nil {
+			return result, err
+		}
+	}
 	if offline != nil {
 		return result, remoteUnavailable(offline)
 	}
@@ -214,4 +219,19 @@ func (c *Client) Ack(id, status string) (AckResult, error) {
 		err = nil
 	}
 	return result, err
+}
+
+// recordObservation saves the hub listing for gacp status, which shows it
+// when the hub cannot be reached. synced marks a sync that completed.
+func (c *Client) recordObservation(heads map[string]string, synced bool) error {
+	state, err := c.Store.State()
+	if err != nil {
+		return err
+	}
+	now := protocol.Timestamp(c.now())
+	state.Heads, state.ObservedAt = heads, now
+	if synced {
+		state.LastSync = now
+	}
+	return c.Store.SaveState(state)
 }

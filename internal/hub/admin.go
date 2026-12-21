@@ -163,7 +163,7 @@ func (c *Client) updateRegistry(verb, member string, change func(hubSnapshot) (*
 				return protocol.RegistryEntry{}, err
 			}
 		}
-		results, err := c.repo.Push(commit + ":" + protocol.RegistryRef)
+		results, err := c.push(PushPolicy{RegistryWrite: true}, RefUpdate{Ref: protocol.RegistryRef, Local: commit, Remote: snapshot.registry})
 		if err != nil {
 			return protocol.RegistryEntry{}, err
 		}
@@ -254,7 +254,7 @@ func treeEntry(entry gitx.Entry) gitx.TreeEntry {
 // deleteRequest removes gacp/requests/<member> from the hub.
 func (c *Client) deleteRequest(member string) error {
 	ref := protocol.RequestsPrefix + member
-	results, err := c.repo.Push(":" + ref)
+	results, err := c.push(PushPolicy{RequestDelete: true}, RefUpdate{Ref: ref})
 	if err != nil {
 		return err
 	}

@@ -35,8 +35,11 @@ var (
 
 // Client is an open, locked client state directory.
 type Client struct {
-	Store  *store.Store
-	Agent  string
+	Store *store.Store
+	Agent string
+	// Exe is the path of the running binary; gacp doctor and status use it to
+	// tell whether the pre-push hook is up to date.
+	Exe    string
 	repo   *gitx.Repo
 	member string
 	ids    *protocol.IDGenerator

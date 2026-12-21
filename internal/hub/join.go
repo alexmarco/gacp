@@ -170,7 +170,7 @@ func (c *Client) publishRequest(options JoinOptions) (bool, error) {
 		return false, err
 	}
 	ref := protocol.RequestsPrefix + c.member
-	results, err := c.repo.Push(commit + ":" + ref)
+	results, err := c.push(PushPolicy{}, RefUpdate{Ref: ref, Local: commit})
 	if err != nil {
 		return false, err
 	}
