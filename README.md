@@ -44,6 +44,15 @@ go test ./...
 go build ./cmd/gacp
 ```
 
+`go test ./...` no toca ningún servidor. La prueba de extremo a extremo contra un servidor real, `TestE2EHost`, se omite mientras no se definan tres variables de entorno: el hub, que debe estar vacío de datos GACP, el repositorio de Bitbucket Cloud y el fichero con un _token_ que pueda gestionar sus restricciones de rama. La prueba crea y elimina esas restricciones y borra todo lo que crea, y aborta si el hub ya tiene ramas `gacp/`.
+
+```bash
+export GACP_E2E_HUB=git@bitbucket-personal:cave/gacp-hub-test.git
+export GACP_E2E_BITBUCKET_REPO=cave/gacp-hub-test
+export GACP_E2E_BITBUCKET_TOKEN_FILE=~/.config/.secrets/bitbucket-personal-admin
+go test ./internal/hub -run TestE2EHost -v -timeout 30m
+```
+
 Todos los comandos escriben los datos en la salida estándar y los diagnósticos en la salida de error. Con `--json`, ambos se escriben en JSON. Los errores en JSON tienen la forma `{"error": {"code", "exit_code", "message", "run", "retryable"}}`, donde `run` indica el comando que ayuda a resolverlo.
 
 | Código de salida | Significado                               | Errores del protocolo (sección 12)                                                                                                                            |
