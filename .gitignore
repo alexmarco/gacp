@@ -1,3 +1,7 @@
 # Client binaries built with `go build ./cmd/gacp`
 /gacp
 /gacp.exe
+
+# Release archives built by scripts/package-release.sh. They must stay ignored:
+# Go stamps a binary as modified when the working tree has untracked files.
+/dist/
