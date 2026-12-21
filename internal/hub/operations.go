@@ -57,9 +57,10 @@ type SyncResult struct {
 }
 
 // Sync publishes the outbox, including pending acks, then receives new
-// messages and acknowledges those that ask for it. If the hub cannot be
-// reached, messages already fetched are still delivered and the error is
-// returned with the result.
+// messages and acknowledges those that ask for it. One ls-remote serves both
+// publication and detection, so a sync without changes is a single network
+// round trip. If the hub cannot be reached, messages already fetched are still
+// delivered and the error is returned with the result.
 func (c *Client) Sync() (SyncResult, error) {
 	result := SyncResult{Warnings: []Warning{}}
 	warn := func(code protocol.Code, format string, args ...any) {
@@ -70,14 +71,23 @@ func (c *Client) Sync() (SyncResult, error) {
 		return result, err
 	}
 	var offline error
-	if _, err := c.pushPending(); err != nil {
+	remote, err := c.repo.LsRemote(protocol.HeadsPrefix + "*")
+	if err != nil {
 		if !isRemoteError(err) {
 			return result, err
 		}
 		offline = err
 	}
 	if offline == nil {
-		if err := c.fetchUpdates(); err != nil {
+		if _, err := c.pushPending(remote); err != nil {
+			if !isRemoteError(err) {
+				return result, err
+			}
+			offline = err
+		}
+	}
+	if offline == nil {
+		if err := c.fetchUpdates(remote); err != nil {
 			if !isRemoteError(err) {
 				return result, err
 			}
@@ -96,7 +106,7 @@ func (c *Client) Sync() (SyncResult, error) {
 		return result, err
 	}
 	if acks > 0 && offline == nil {
-		if _, err := c.pushPending(); err != nil {
+		if _, err := c.pushPending(remote); err != nil {
 			if !isRemoteError(err) {
 				return result, err
 			}
@@ -199,7 +209,7 @@ func (c *Client) Ack(id, status string) (AckResult, error) {
 		return result, err
 	}
 	result.AckID = entry.Acks[status]
-	result.Pending, err = c.pushPending()
+	result.Pending, err = c.pushPending(nil)
 	if err != nil && isRemoteError(err) {
 		err = nil
 	}

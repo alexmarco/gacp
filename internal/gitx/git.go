@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -40,7 +41,14 @@ type Identity struct {
 	When  time.Time
 }
 
+// CommandHook, when set, is called with the arguments of every git process
+// the package starts. Tests use it to count processes and network operations.
+var CommandHook func(args []string)
+
 func (r *Repo) command(args ...string) *exec.Cmd {
+	if CommandHook != nil {
+		CommandHook(args)
+	}
 	cmd := exec.Command("git", append([]string{"--git-dir=" + r.Dir}, args...)...)
 	cmd.Env = append(os.Environ(),
 		// Never block an agent on an interactive credential prompt.
@@ -162,9 +170,10 @@ func (r *Repo) ResolveRef(ref string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// Refs lists references under prefix (for example "refs/heads/gacp/").
-func (r *Repo) Refs(prefix string) (map[string]string, error) {
-	out, err := r.output("for-each-ref", "--format=%(objectname) %(refname)", prefix)
+// Refs lists references under the given prefixes (for example
+// "refs/heads/gacp/") with a single git process.
+func (r *Repo) Refs(prefixes ...string) (map[string]string, error) {
+	out, err := r.output(append([]string{"for-each-ref", "--format=%(objectname) %(refname)"}, prefixes...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -191,14 +200,20 @@ func (r *Repo) FirstParentCommits(base, head string) ([]string, error) {
 	return strings.Split(out, "\n"), nil
 }
 
-// RootCommit returns the first commit of head's first-parent chain.
-func (r *Repo) RootCommit(head string) (string, error) {
-	out, err := r.output("rev-list", "--first-parent", "--max-parents=0", head)
+// FirstParentHistory counts the commits of head's first-parent chain and
+// returns the commit time of the first one, with a single git process.
+func (r *Repo) FirstParentHistory(head string) (count int, first time.Time, err error) {
+	out, err := r.output("rev-list", "--first-parent", "--timestamp", head)
 	if err != nil {
-		return "", err
+		return 0, time.Time{}, err
 	}
 	lines := strings.Split(out, "\n")
-	return lines[len(lines)-1], nil
+	seconds, _, _ := strings.Cut(lines[len(lines)-1], " ")
+	unix, err := strconv.ParseInt(seconds, 10, 64)
+	if err != nil {
+		return 0, time.Time{}, fmt.Errorf("unexpected git rev-list output %q", lines[len(lines)-1])
+	}
+	return len(lines), time.Unix(unix, 0), nil
 }
 
 // CountCommits counts the commits reachable from head.

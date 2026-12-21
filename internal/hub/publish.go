@@ -3,6 +3,7 @@ package hub
 import (
 	"fmt"
 	"math/rand/v2"
+	"strings"
 	"time"
 
 	"github.com/alexmarco/gacp/internal/gitx"
@@ -112,7 +113,7 @@ func (c *Client) commitLocal(batch []protocol.Message) error {
 	if err != nil {
 		return err
 	}
-	if err := c.repo.UpdateRef(current.ref, commit, current.local); err != nil {
+	if err := c.updateRef(current.ref, commit, current.local); err != nil {
 		return err
 	}
 	for id := range messages {
@@ -139,35 +140,51 @@ func (c *Client) rotationDue(current epochState, head string) (bool, error) {
 		return false, nil
 	}
 	maxCommits, maxAge := c.Store.Config.Rotation()
-	count, err := c.repo.CountCommits(head)
-	if err != nil || count >= maxCommits {
-		return err == nil, err
-	}
-	root, err := c.repo.RootCommit(head)
+	count, opened, err := c.repo.FirstParentHistory(head)
 	if err != nil {
 		return false, err
 	}
-	objects, err := c.objects()
-	if err != nil {
-		return false, err
-	}
-	commit, err := objects.ReadCommit(root)
-	if err != nil {
-		return false, err
-	}
-	return c.now().Sub(commit.Committed) >= maxAge, nil
+	return count >= maxCommits || c.now().Sub(opened) >= maxAge, nil
 }
 
 // pushPending publishes the outbox (spec 7.2 step 6), reconciling when another
 // client of the member published first (7.3) and moving pending batches to a
 // successor epoch if one exists (6.5). It returns the number of batches still
 // pending.
-func (c *Client) pushPending() (int, error) {
-	ownRefspec := fmt.Sprintf("+%s%s/*:%s%s/*", protocol.MembersPrefix, c.member, trackingMembers, c.member)
+//
+// remote is an ls-remote of the hub taken earlier in the same operation, or
+// nil to list the member's epochs now. The member's epochs are only fetched
+// when the hub has something this client has not seen. Accepted pushes are
+// recorded in remote.
+func (c *Client) pushPending(remote map[string]string) (int, error) {
+	if pending, err := c.hasPending(); err != nil || !pending {
+		return 0, err
+	}
+	ownPrefix := protocol.MembersPrefix + c.member + "/"
+	ownRefspec := fmt.Sprintf("+%s*:%s%s/*", ownPrefix, trackingMembers, c.member)
 	for attempt := 1; ; attempt++ {
-		if err := c.repo.Fetch(ownRefspec); err != nil {
-			pending, _ := c.countPending()
-			return pending, err
+		if remote == nil || attempt > 1 {
+			listed, err := c.repo.LsRemote(ownPrefix + "*")
+			if err != nil {
+				pending, _ := c.countPending()
+				return pending, err
+			}
+			if remote == nil {
+				remote = map[string]string{}
+			}
+			for ref, id := range listed {
+				remote[ref] = id
+			}
+		}
+		changed, err := c.remoteChanged(remote, ownPrefix)
+		if err != nil {
+			return 0, err
+		}
+		if changed {
+			if err := c.fetch(ownRefspec); err != nil {
+				pending, _ := c.countPending()
+				return pending, err
+			}
 		}
 		if err := c.alignOutbox(); err != nil {
 			return 0, err
@@ -196,9 +213,10 @@ func (c *Client) pushPending() (int, error) {
 		for _, result := range results {
 			switch result.Status {
 			case gitx.PushAccepted:
-				if err := c.repo.SetRef(trackingRef(result.Ref), pushed[result.Ref]); err != nil {
+				if err := c.setRef(trackingRef(result.Ref), pushed[result.Ref]); err != nil {
 					return 0, err
 				}
+				remote[result.Ref] = pushed[result.Ref]
 			case gitx.PushNonFF:
 				retry = true
 			case gitx.PushRejected:
@@ -214,7 +232,7 @@ func (c *Client) pushPending() (int, error) {
 			}
 		}
 		if !retry {
-			return c.countPending()
+			return 0, nil // every pending epoch was pushed
 		}
 		if attempt == maxPushAttempts {
 			pending, _ := c.countPending()
@@ -228,6 +246,36 @@ func (c *Client) pushPending() (int, error) {
 		// Random, growing wait so competing clients do not retry in lockstep.
 		time.Sleep(time.Duration(attempt) * time.Duration(50+rand.IntN(200)) * time.Millisecond)
 	}
+}
+
+// hasPending reports whether the outbox has unpublished batches.
+func (c *Client) hasPending() (bool, error) {
+	epochs, err := c.ownEpochs()
+	if err != nil {
+		return false, err
+	}
+	for _, epoch := range epochs {
+		if epoch.pending() {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// remoteChanged reports whether remote has a ref under prefix, such as a
+// successor epoch or another client's batches, that this client has not
+// fetched yet.
+func (c *Client) remoteChanged(remote map[string]string, prefix string) (bool, error) {
+	refs, err := c.refs()
+	if err != nil {
+		return false, err
+	}
+	for ref, id := range remote {
+		if strings.HasPrefix(ref, prefix) && refs[trackingRef(ref)] != id {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // alignOutbox brings each local epoch in line with what the remote has:
@@ -248,12 +296,20 @@ func (c *Client) alignOutbox() error {
 		if !epoch.pending() || epoch.tracking == "" {
 			continue
 		}
+		// The usual case: the local batches sit on top of the remote head.
+		ahead, err := c.repo.IsAncestor(epoch.tracking, epoch.local)
+		if err != nil {
+			return err
+		}
+		if ahead {
+			continue
+		}
 		behind, err := c.repo.IsAncestor(epoch.local, epoch.tracking)
 		if err != nil {
 			return err
 		}
 		if behind {
-			if err := c.repo.UpdateRef(epoch.ref, epoch.tracking, epoch.local); err != nil {
+			if err := c.updateRef(epoch.ref, epoch.tracking, epoch.local); err != nil {
 				return err
 			}
 			continue
@@ -263,7 +319,7 @@ func (c *Client) alignOutbox() error {
 		if err != nil {
 			return err
 		}
-		if err := c.repo.UpdateRef(epoch.ref, newHead, epoch.local); err != nil {
+		if err := c.updateRef(epoch.ref, newHead, epoch.local); err != nil {
 			return err
 		}
 	}
@@ -291,11 +347,11 @@ func (c *Client) alignOutbox() error {
 		if err != nil {
 			return err
 		}
-		if err := c.repo.UpdateRef(latest.ref, newHead, latest.local); err != nil {
+		if err := c.updateRef(latest.ref, newHead, latest.local); err != nil {
 			return err
 		}
 		latest.local = newHead
-		if err := c.repo.UpdateRef(epoch.ref, epoch.tracking, epoch.local); err != nil {
+		if err := c.updateRef(epoch.ref, epoch.tracking, epoch.local); err != nil {
 			return err
 		}
 	}
@@ -406,7 +462,7 @@ func (c *Client) publish(batch []protocol.Message) (pending int, err error) {
 			return 0, err
 		}
 	}
-	pending, err = c.pushPending()
+	pending, err = c.pushPending(nil)
 	if err != nil && isRemoteError(err) {
 		return pending, nil
 	}

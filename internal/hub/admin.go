@@ -169,7 +169,7 @@ func (c *Client) updateRegistry(verb, member string, change func(hubSnapshot) (*
 		}
 		switch results[0].Status {
 		case gitx.PushAccepted:
-			return *entry, c.repo.SetRef(trackingRegistry, commit)
+			return *entry, c.setRef(trackingRegistry, commit)
 		case gitx.PushRejected:
 			return protocol.RegistryEntry{}, &protocol.Error{
 				Code:    protocol.ErrPublishDenied,

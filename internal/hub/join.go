@@ -228,7 +228,7 @@ func (c *Client) readHub() (hubSnapshot, error) {
 		refspecs = append(refspecs, "+"+protocol.RequestsPrefix+"*:"+trackingRoot+"requests/*")
 	}
 	if len(refspecs) > 0 {
-		if err := c.repo.Fetch(refspecs...); err != nil {
+		if err := c.fetch(refspecs...); err != nil {
 			return snapshot, err
 		}
 	}
