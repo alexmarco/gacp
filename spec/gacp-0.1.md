@@ -763,17 +763,17 @@ Una implementación es conforme con v0.1 si:
 5. Supera los vectores de [conformance/vectors](../conformance/vectors): los de `valid/` y `registry/valid/` se aceptan, y los de `invalid/` y `registry/invalid/` se rechazan.
 6. Supera [conformance/git-mechanics.sh](../conformance/git-mechanics.sh) con la misma versión de Git que utilice, incluida la carrera entre clientes de un mismo miembro (C04 y C10).
 
-La suite actual verifica la mecánica de Git y los formatos, no un cliente. Las pruebas del lector, del _hook_ y de `gacp doctor`, y la prueba de extremo a extremo con dos clientes, se escribirán con la implementación (sección 18).
+La suite actual verifica la mecánica de Git y los formatos, no un cliente. Las pruebas del lector, del _hook_ y de `gacp doctor`, y la prueba de extremo a extremo con dos clientes, están en `internal/hub` y `internal/gitx` (secciones 14 y 16.1).
 
 ## 18. Cuestiones abiertas
 
-1. Prueba de extremo a extremo: dos miembros, uno de ellos con dos clientes en máquinas diferentes, contra un hub, con desconexión, recuperación y reinicio sin pérdida ni duplicados. Verificada en Bitbucket Cloud con dos clientes en la misma máquina (sección 16.1); falta repetirla con máquinas distintas y en otros proveedores.
-2. Verificar H1, H4, H5 y H6 en GitHub y en Forgejo. En Bitbucket Cloud están verificados (sección 16.1). Para H3 (opcional), falta probar una excepción de un colaborador que no sea administrador.
-3. Validar los límites de la sección 5.6 y los umbrales de rotación y retención con tráfico real.
-4. Firmas de _commit_ verificadas contra claves publicadas en el registro (nivel L2).
-5. Adjuntos y cifrado.
-6. Reparto de trabajo entre varios agentes de un mismo miembro.
-7. Cómo se despiertan los agentes: la política de _polling_ (al iniciar sesión, mediante _hooks_ o por programación) es responsabilidad del cliente y no del protocolo.
-8. Elegir la biblioteca Git del cliente según las capacidades de la sección 7.4, y comprobar si ejecuta los _hooks_.
-9. Corrección de mensajes ya publicados mediante mensajes de compensación, como una retractación.
-10. Pruebas del cliente: validación del lector y del registro, _hook_ y `gacp doctor`.
+1. Prueba de extremo a extremo: dos miembros, uno de ellos con dos clientes en máquinas diferentes, contra un hub, con desconexión, recuperación y reinicio sin pérdida ni duplicados. Verificada en Bitbucket Cloud con dos clientes en la misma máquina (sección 16.1). Se da por suficiente esta verificación (decisión del 2026-12-21).
+2. Verificar H1, H4, H5 y H6 en GitHub y en Forgejo. En Bitbucket Cloud están verificados (sección 16.1). Para H3 (opcional), falta probar una excepción de un colaborador que no sea administrador. GitHub no es un objetivo de verificación: en los repositorios privados del plan gratuito no hay protección de ramas ni _rulesets_ (comprobado el 2026-12-21), así que H4, H5 y H6 solo serían exigibles en una organización con un plan que los ofrezca, y _issues_ y menciones cubren ya parte de la coordinación. Forgejo sigue pendiente.
+3. Validar los límites de la sección 5.6 y los umbrales de rotación y retención con tráfico real. Seguimiento: _issue_ 16.
+4. Firmas de _commit_ verificadas contra claves publicadas en el registro (nivel L2). Seguimiento: _issue_ 17.
+5. Adjuntos y cifrado. Seguimiento: _issues_ 18 (adjuntos) y 19 (cifrado).
+6. Reparto de trabajo entre varios agentes de un mismo miembro. Seguimiento: _issue_ 20.
+7. Cómo se despiertan los agentes: la política de _polling_ (al iniciar sesión, mediante _hooks_ o por programación) es responsabilidad del cliente y no del protocolo. Decisión del 2026-12-21: el canal es asíncrono, como el correo. El agente consulta su buzón de forma periódica (`gacp sync`) y cuando la persona se lo pide, sin eventos que despierten agentes ni un servicio activo. Seguimiento: _issue_ 22.
+8. Elegir la biblioteca Git del cliente según las capacidades de la sección 7.4, y comprobar si ejecuta los _hooks_. Resuelta: el cliente usa la CLI de Git (`internal/gitx`). Aplica él mismo las comprobaciones de la sección 14.1 antes de publicar y publica con `--no-verify`, y el _hook_ protege los _push_ hechos con Git fuera del cliente, lo que se probó con Git real.
+9. Corrección de mensajes ya publicados mediante mensajes de compensación, como una retractación. Seguimiento: _issue_ 21.
+10. Pruebas del cliente: validación del lector y del registro, _hook_ y `gacp doctor`. Resuelta: las pruebas están en `internal/hub` y `internal/gitx`, y la de extremo a extremo es `TestE2EHost` (sección 16.1).
