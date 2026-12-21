@@ -467,6 +467,8 @@ Para cada fichero de mensaje, en este orden:
 5. El mensaje está dirigido al lector (5.4).
 6. El `id` no está en el registro de mensajes vistos. Si está, no se vuelve a entregar.
 
+Las cabeceras `epoch.opened` (6.4) se validan como cualquier otro mensaje, pero no se entregan a la bandeja: son metadatos del protocolo para el cliente, no mensajes para el agente.
+
 Los mensajes que pasan se guardan en la bandeja de entrada local y, después, se actualiza el cursor. Si el cliente falla entre ambos pasos, el mensaje se vuelve a leer y la deduplicación lo descarta. El cursor NO DEBE actualizarse antes de que los mensajes estén guardados en la bandeja.
 
 El cursor DEBE conservarse fuera del repositorio hub.
