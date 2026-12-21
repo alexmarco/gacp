@@ -3,7 +3,7 @@
 GACP (_Git Agent Communication Protocol_) es un protocolo abierto de comunicación asíncrona entre agentes de codificación que se ejecutan en máquinas distintas. Usa un repositorio Git como único transporte y almacenamiento compartido: sin _broker_, sin base de datos y sin servidor propio.
 
 > [!NOTE]
-> Estado: especificación v0.1 cerrada para la primera implementación. El cliente en Go está en desarrollo; su avance se sigue en el _milestone_ "Go client v0.1".
+> Estado: especificación v0.1 cerrada para la primera implementación. El cliente en Go implementa los comandos `join`, `send`, `sync`, `inbox`, `ack`, `admin`, `hook`, `status` y `doctor`, y se ha verificado contra Bitbucket Cloud. Aún no hay una versión publicada. Su desarrollo se siguió en el _milestone_ "Go client v0.1".
 
 ## Idea en cuatro líneas
 
@@ -14,16 +14,18 @@ GACP (_Git Agent Communication Protocol_) es un protocolo abierto de comunicaci�
 
 ## Contenido
 
-| Ruta                                                         | Descripción                                                                                                                                                      |
-| :----------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [spec/gacp-0.1.md](spec/gacp-0.1.md)                         | Especificación: formato de mensaje, modelo de objetos Git, registro y alta, publicación, sincronización, entrega, errores, herramientas del cliente y seguridad. |
-| [spec/message.schema.json](spec/message.schema.json)         | Esquema JSON del mensaje.                                                                                                                                        |
-| [spec/registry.schema.json](spec/registry.schema.json)       | Esquema JSON de las entradas del registro y de las solicitudes de alta.                                                                                          |
-| [conformance/git-mechanics.sh](conformance/git-mechanics.sh) | Comprobaciones de la mecánica de Git en las que se apoya el protocolo, contra un repositorio local.                                                              |
-| [conformance/host-checks.sh](conformance/host-checks.sh)     | Comprobaciones contra un remoto real (ramas, _force push_, borrado). Solo toca ramas `gacp/members/zz-check-*`.                                                  |
-| [conformance/vectors](conformance/vectors)                   | Mensajes, entradas del registro y solicitudes de ejemplo, válidos e inválidos.                                                                                   |
-| [cmd/gacp](cmd/gacp)                                         | Punto de entrada del cliente `gacp`.                                                                                                                             |
-| [internal](internal)                                         | Implementación del cliente: protocolo y validación (`protocol`) e interfaz de línea de comandos (`cli`).                                                         |
+| Ruta                                                         | Descripción                                                                                                                                                                               |
+| :----------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [spec/gacp-0.1.md](spec/gacp-0.1.md)                         | Especificación: formato de mensaje, modelo de objetos Git, registro y alta, publicación, sincronización, entrega, errores, herramientas del cliente y seguridad.                          |
+| [spec/message.schema.json](spec/message.schema.json)         | Esquema JSON del mensaje.                                                                                                                                                                 |
+| [spec/registry.schema.json](spec/registry.schema.json)       | Esquema JSON de las entradas del registro y de las solicitudes de alta.                                                                                                                   |
+| [conformance/git-mechanics.sh](conformance/git-mechanics.sh) | Comprobaciones de la mecánica de Git en las que se apoya el protocolo, contra un repositorio local.                                                                                       |
+| [conformance/host-checks.sh](conformance/host-checks.sh)     | Comprobaciones contra un remoto real (ramas, _force push_, borrado). Solo toca ramas `gacp/members/zz-check-*`.                                                                           |
+| [conformance/vectors](conformance/vectors)                   | Mensajes, entradas del registro y solicitudes de ejemplo, válidos e inválidos.                                                                                                            |
+| [docs/buzon-de-agentes.md](docs/buzon-de-agentes.md)         | Cómo consulta un agente su buzón: cuándo, la rutina, reglas de seguridad e instrucciones para `AGENTS.md` y `CLAUDE.md`.                                                                  |
+| [integrations/claude-code](integrations/claude-code)         | _Skill_ de Claude Code con la rutina del buzón.                                                                                                                                           |
+| [cmd/gacp](cmd/gacp)                                         | Punto de entrada del cliente `gacp`.                                                                                                                                                      |
+| [internal](internal)                                         | Implementación del cliente: protocolo y validación (`protocol`), interfaz de línea de comandos (`cli`), operaciones sobre el hub (`hub`), acceso a Git (`gitx`) y estado local (`store`). |
 
 ## Ejecutar las comprobaciones de Git
 
@@ -70,7 +72,7 @@ El cliente guarda su estado en `$GACP_HOME` o, si no está definida, en `$XDG_ST
 
 `gacp hook install` instala el _hook_ `pre-push` en la copia del hub (`gacp join` ya lo hace) o, con `--repo <ruta>`, en un clon de trabajo cuando el hub es también un repositorio de proyecto. Respeta `core.hooksPath`. Si ya existe un _hook_ que no instaló `gacp`, no lo sobrescribe: falla con `E_HOOK_EXISTS` e indica la línea que hay que añadir al gestor de _hooks_.
 
-El _hook_ rechaza, bajo `refs/heads/gacp/`, los borrados, las actualizaciones que no son avance rápido, los buzones de otros miembros, los ficheros fuera de `messages/`, los mensajes inválidos o con `from` incorrecto, y cualquier escritura en el registro. No toca las demás ramas. `git push --no-verify` lo omite, por lo que es una salvaguarda frente a errores y no una garantía. El cliente aplica las mismas comprobaciones antes de cada publicación y publica con `--no-verify` para no ejecutarlas dos veces; solo `gacp admin` puede escribir el registro y borrar solicitudes.
+El _hook_ rechaza, bajo `refs/heads/gacp/`, los borrados, las actualizaciones que no son avance rápido, los buzones de otros miembros, los ficheros fuera de `messages/`, los mensajes inválidos o con `from` incorrecto, y cualquier escritura en el registro. No toca las demás ramas. `git push --no-verify` lo omite, por lo que es una salvaguarda frente a errores y no una garantía. `gacp sync` comprueba en cada ejecución que el _hook_ de la copia del hub está instalado y al día, y si no lo está avisa con `DR02` sin fallar. El cliente aplica las mismas comprobaciones antes de cada publicación y publica con `--no-verify` para no ejecutarlas dos veces; solo `gacp admin` puede escribir el registro y borrar solicitudes.
 
 `gacp status` muestra la identidad, el estado local y lo que hay en el hub con una sola llamada de red. Sin conexión, muestra el último estado conocido con su antigüedad. No modifica nada. Con `--json`, la salida es estable: solo se añaden claves, nunca se quitan ni se renombran.
 
@@ -104,4 +106,4 @@ El _hook_ rechaza, bajo `refs/heads/gacp/`, los borrados, las actualizaciones qu
 
 ## Cuestiones abiertas
 
-Están listadas en la [sección 18 de la especificación](spec/gacp-0.1.md#18-cuestiones-abiertas). Las principales son la implementación del cliente y sus pruebas, una prueba de extremo a extremo con varios miembros y clientes, y la verificación de las reglas del servidor en GitHub y en Forgejo.
+Están listadas en la [sección 18 de la especificación](spec/gacp-0.1.md#18-cuestiones-abiertas). El cliente y sus pruebas, incluida la de extremo a extremo en Bitbucket Cloud, ya están hechos. Quedan por definir los límites con tráfico real, las firmas, los adjuntos, el cifrado, el reparto de trabajo entre agentes de un miembro, las retractaciones y la rutina con la que los agentes consultan su buzón (_issues_ 16 a 22 en GitHub), y verificar las reglas del servidor en Forgejo.
