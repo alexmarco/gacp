@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GACP v0.1 message",
+  "description": "Wire format of a GACP v0.1 message. See spec/gacp-0.1.md, section 5.",
+  "type": "object",
+  "required": ["protocol", "version", "id", "from", "to", "type", "created_at"],
+  "properties": {
+    "protocol": { "const": "gacp" },
+    "version": { "const": "0.1" },
+    "id": { "$ref": "#/$defs/uuidv7" },
+    "from": { "$ref": "#/$defs/memberId" },
+    "agent": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "to": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {
+        "oneOf": [{ "$ref": "#/$defs/memberId" }, { "const": "*" }]
+      },
+      "if": { "contains": { "const": "*" } },
+      "then": { "maxItems": 1 }
+    },
+    "type": {
+      "enum": ["message", "request", "response", "event", "ack", "error"]
+    },
+    "created_at": { "$ref": "#/$defs/timestamp" },
+    "subject": { "type": "string", "maxLength": 200 },
+    "body": { "$ref": "#/$defs/body" },
+    "conversation_id": { "$ref": "#/$defs/uuidv7" },
+    "reply_to": { "$ref": "#/$defs/uuidv7" },
+    "requires_ack": { "type": "boolean" },
+    "context": { "type": "object" },
+    "attachments": { "type": "array", "maxItems": 0 },
+    "event": { "$ref": "#/$defs/eventName" },
+    "data": { "type": "object" },
+    "status": { "enum": ["received", "accepted", "processed"] },
+    "error": {
+      "type": "object",
+      "required": ["code", "retryable"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" },
+        "retryable": { "type": "boolean" },
+        "message": { "type": "string", "maxLength": 1000 }
+      },
+      "additionalProperties": false
+    }
+  },
+  "patternProperties": {
+    "^x-[a-z0-9-]+$": {}
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "const": "message" } } },
+      "then": { "required": ["body"] }
+    },
+    {
+      "if": { "properties": { "type": { "const": "request" } } },
+      "then": { "required": ["body"] }
+    },
+    {
+      "if": { "properties": { "type": { "const": "response" } } },
+      "then": { "required": ["body", "reply_to"] }
+    },
+    {
+      "if": { "properties": { "type": { "const": "event" } } },
+      "then": { "required": ["event"] }
+    },
+    {
+      "if": { "properties": { "type": { "const": "ack" } } },
+      "then": { "required": ["reply_to", "status"] }
+    },
+    {
+      "if": { "properties": { "type": { "const": "error" } } },
+      "then": { "required": ["error"] }
+    }
+  ],
+  "$defs": {
+    "memberId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+      "not": { "pattern": "\\.\\.|\\.$|\\.lock$" }
+    },
+    "uuidv7": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,3})?Z$"
+    },
+    "eventName": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*)+$"
+    },
+    "body": {
+      "type": "object",
+      "required": ["format", "content"],
+      "properties": {
+        "format": { "enum": ["text/plain", "text/markdown", "application/json"] },
+        "content": { "type": "string" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

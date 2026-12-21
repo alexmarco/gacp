@@ -1,0 +1,17 @@
+{
+  "protocol": "gacp",
+  "version": "0.1",
+  "kind": "member",
+  "member": "bob",
+  "account": "bob",
+  "status": "revoked",
+  "approved_at": "2026-12-01T09:00:00Z",
+  "approved_by": "maria.admin",
+  "revoked_at": "2026-12-21T11:30:00Z",
+  "revoked_by": "maria.admin",
+  "revoked_after": {
+    "ref": "refs/heads/gacp/members/bob/e000002",
+    "tip": "3f1c2a9b8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a"
+  },
+  "note": "Left the team."
+}

@@ -1,0 +1,18 @@
+{
+  "protocol": "gacp",
+  "version": "0.1",
+  "id": "01934f2e-7a10-7c3b-8d21-5e4f9a6b1c02",
+  "from": "backend-01",
+  "agent": "claude-code",
+  "to": ["reviewer"],
+  "type": "request",
+  "conversation_id": "01934f2e-7a10-7c3b-8d21-5e4f9a6b1c02",
+  "created_at": "2026-12-19T10:00:00Z",
+  "subject": "API contract review",
+  "requires_ack": true,
+  "body": {
+    "format": "text/markdown",
+    "content": "Revisa el contrato OpenAPI antes de continuar."
+  },
+  "context": { "repository": "backend-api", "branch": "feature/orders", "commit": "abc123" }
+}
