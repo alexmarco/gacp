@@ -149,9 +149,10 @@ func TestParsePorcelain(t *testing.T) {
 		"!\trefs/heads/b:refs/heads/b\t[rejected] (fetch first)\n" +
 		"!\trefs/heads/c:refs/heads/c\t[remote rejected] (pre-receive hook declined)\n" +
 		"*\trefs/heads/d:refs/heads/d\t[new branch]\n" +
+		"-\t:refs/heads/e\t[deleted]\n" +
 		"Done\n"
 	results := parsePorcelain(out)
-	want := map[string]PushStatus{"refs/heads/a": PushAccepted, "refs/heads/b": PushNonFF, "refs/heads/c": PushRejected, "refs/heads/d": PushAccepted}
+	want := map[string]PushStatus{"refs/heads/a": PushAccepted, "refs/heads/b": PushNonFF, "refs/heads/c": PushRejected, "refs/heads/d": PushAccepted, "refs/heads/e": PushAccepted}
 	for ref, status := range want {
 		if results[ref].Status != status {
 			t.Errorf("%s: status %v, want %v", ref, results[ref].Status, status)

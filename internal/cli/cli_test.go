@@ -44,10 +44,18 @@ func TestVersionText(t *testing.T) {
 }
 
 func TestUsageErrors(t *testing.T) {
+	// None of these may reach the state directory or the network.
+	t.Setenv("GACP_HOME", t.TempDir())
 	cases := [][]string{
 		{"no-such-command"},
 		{"version", "--no-such-flag"},
 		{"version", "extra-argument"},
+		{"join", "git@bitbucket.org:team/hub.git"},
+		{"join", "git@bitbucket.org:team/hub.git", "--member", "Bad Id"},
+		{"join", "https://Bad%20User@bitbucket.org/team/hub.git"},
+		{"admin", "revoke", "carla"},
+		{"admin", "add", "carla"},
+		{"admin", "add", "Bad Id", "--account", "Bad"},
 	}
 	for _, args := range cases {
 		code, stdout, stderr := run(args...)
@@ -84,6 +92,8 @@ func TestProtocolErrorsMapToExitCodes(t *testing.T) {
 		protocol.ErrNotConfigured:      ExitConflict,
 		protocol.ErrLocked:             ExitConflict,
 		protocol.ErrNotFound:           ExitNotFound,
+		protocol.ErrMemberTaken:        ExitConflict,
+		protocol.ErrAlreadyConfigured:  ExitConflict,
 		"E_FUTURE_CODE":                ExitFailure,
 	}
 	for code, want := range cases {
@@ -94,6 +104,20 @@ func TestProtocolErrorsMapToExitCodes(t *testing.T) {
 		}
 		if !strings.Contains(stderr.String(), "Run: gacp doctor") {
 			t.Errorf("%s: missing next step in %q", code, stderr.String())
+		}
+	}
+}
+
+func TestAccountFromURL(t *testing.T) {
+	cases := map[string]string{
+		"https://Alex@bitbucket.org/team/hub.git": "Alex",
+		"https://bitbucket.org/team/hub.git":      "",
+		"git@bitbucket.org:team/hub.git":          "",
+		"ssh://git@bitbucket.org/team/hub.git":    "",
+	}
+	for raw, want := range cases {
+		if got := accountFromURL(raw); got != want {
+			t.Errorf("%s: got %q, want %q", raw, got, want)
 		}
 	}
 }

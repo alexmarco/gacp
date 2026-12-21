@@ -52,10 +52,12 @@ func newRootCommand(opts *options) *cobra.Command {
 	})
 	root.SetHelpTemplate(root.HelpTemplate() + "\nSpecification: " + documentationAt + "\n")
 	root.AddCommand(
+		newJoinCommand(opts),
 		newSendCommand(opts),
 		newSyncCommand(opts),
 		newInboxCommand(opts),
 		newAckCommand(opts),
+		newAdminCommand(opts),
 		newVersionCommand(opts),
 	)
 	return root

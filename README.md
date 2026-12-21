@@ -46,14 +46,14 @@ go build ./cmd/gacp
 
 Todos los comandos escriben los datos en la salida estándar y los diagnósticos en la salida de error. Con `--json`, ambos se escriben en JSON. Los errores en JSON tienen la forma `{"error": {"code", "exit_code", "message", "run", "retryable"}}`, donde `run` indica el comando que ayuda a resolverlo.
 
-| Código de salida | Significado                               | Errores del protocolo (sección 12)                                                                 |
-| :--------------- | :---------------------------------------- | :------------------------------------------------------------------------------------------------- |
-| 0                | Éxito                                     |                                                                                                    |
-| 1                | Fallo en tiempo de ejecución o del remoto | `E_REMOTE_UNAVAILABLE`, `E_UNSUPPORTED_VERSION`, `E_DISCONTINUITY`                                 |
-| 2                | Uso incorrecto o entrada inválida         | `E_INVALID_MESSAGE`, `E_TOO_LARGE`, y `E_USAGE` del propio cliente                                 |
-| 3                | Permiso denegado                          | `E_PUBLISH_DENIED`                                                                                 |
-| 4                | Recurso no encontrado                     | `E_NOT_FOUND` del propio cliente                                                                   |
-| 5                | Conflicto o precondición no cumplida      | `E_REJECTED_NON_FF`, `E_UNREGISTERED_MEMBER`, y `E_NOT_CONFIGURED` y `E_LOCKED` del propio cliente |
+| Código de salida | Significado                               | Errores del protocolo (sección 12)                                                                                                           |
+| :--------------- | :---------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0                | Éxito                                     |                                                                                                                                              |
+| 1                | Fallo en tiempo de ejecución o del remoto | `E_REMOTE_UNAVAILABLE`, `E_UNSUPPORTED_VERSION`, `E_DISCONTINUITY`                                                                           |
+| 2                | Uso incorrecto o entrada inválida         | `E_INVALID_MESSAGE`, `E_TOO_LARGE`, y `E_USAGE` del propio cliente                                                                           |
+| 3                | Permiso denegado                          | `E_PUBLISH_DENIED`                                                                                                                           |
+| 4                | Recurso no encontrado                     | `E_NOT_FOUND` del propio cliente                                                                                                             |
+| 5                | Conflicto o precondición no cumplida      | `E_REJECTED_NON_FF`, `E_UNREGISTERED_MEMBER`, y `E_NOT_CONFIGURED`, `E_LOCKED`, `E_MEMBER_TAKEN` y `E_ALREADY_CONFIGURED` del propio cliente |
 
 El cliente guarda su estado en `$GACP_HOME` o, si no está definida, en `$XDG_STATE_HOME/gacp`, `%LOCALAPPDATA%\gacp` en Windows o `~/.local/state/gacp`. Ese directorio contiene la configuración, una copia desnuda del hub, los cursores, el registro de mensajes vistos y la bandeja de entrada. Borrarlo elimina todo el estado local, incluidos los mensajes aún no publicados.
 
