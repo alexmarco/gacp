@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/alexmarco/gacp/internal/gitx"
@@ -61,10 +62,45 @@ func InspectHook(repoPath, exe, home string) (path, state string, err error) {
 		return path, "", err
 	case !strings.Contains(string(data), hookMarker):
 		return path, HookForeign, nil
-	case string(data) != hookScript(exe, home):
+	case string(data) != hookScript(exe, home) && !sameHookTarget(string(data), exe, home):
 		return path, HookStale, nil
 	}
 	return path, HookCurrent, nil
+}
+
+// hookLine matches the command line gacp writes into its hook: the state
+// directory and the binary, each in single quotes.
+var hookLine = regexp.MustCompile(`^GACP_HOME='((?:[^']|'\\'')*)' exec '((?:[^']|'\\'')*)' hook pre-push "\$@"\n$`)
+
+// sameHookTarget reports whether a hook script written by gacp runs the given
+// binary on the given state directory, even when its paths are spelled
+// differently from exe and home: a Windows short name against the long one, or
+// a path through a link. It compares them by file identity, because the text
+// of the script cannot tell two spellings of one file apart.
+func sameHookTarget(script, exe, home string) bool {
+	body, ok := strings.CutPrefix(script, "#!/bin/sh\n"+hookMarker+"\n")
+	if !ok {
+		return false
+	}
+	match := hookLine.FindStringSubmatch(body)
+	if match == nil {
+		return false
+	}
+	unquote := func(value string) string { return strings.ReplaceAll(value, `'\''`, "'") }
+	return samePath(unquote(match[1]), home) && samePath(unquote(match[2]), exe)
+}
+
+// samePath reports whether two paths name the same existing file or directory.
+func samePath(a, b string) bool {
+	if filepath.ToSlash(a) == filepath.ToSlash(b) {
+		return true
+	}
+	infoA, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	infoB, err := os.Stat(b)
+	return err == nil && os.SameFile(infoA, infoB)
 }
 
 // warningHook is the Warning code of the DR02 check that every sync runs.
