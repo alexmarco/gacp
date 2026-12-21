@@ -218,6 +218,20 @@ El espacio de nombres `gacp/` contiene solo estas ramas:
 
 Cualquier otra rama bajo `gacp/` es inesperada, y `gacp doctor` la informa.
 
+Los diagramas de esta especificación son informativos: si difieren del texto, prevalece el texto. Las ramas del hub, vistas como un árbol:
+
+```mermaid
+treeView-beta
+    "refs/heads/gacp/"
+        "members/"
+            "#lt;miembro#gt;/"
+                "e000001"
+                "e000002"
+        "registry"
+        "requests/"
+            "#lt;miembro#gt;"
+```
+
 ### 6.2. Commits
 
 - Cada _commit_ es un lote de uno o más mensajes.
@@ -236,11 +250,35 @@ commit 2  →  messages/<id-4>.json
 commit 1  →  messages/<id-1>.json, messages/<id-2>.json, messages/<id-3>.json
 ```
 
+La rama apunta al último _commit_ y cada _commit_ tiene como padre el anterior. Los ficheros de cada lote están en `messages/`. El primero de la época es la raíz, que contiene solo la cabecera (6.4):
+
+```mermaid
+flowchart LR
+    accTitle: Un flujo como cadena de commits delta
+    accDescr: La rama del flujo apunta al commit 3. Cada commit tiene como padre el anterior, hasta la raíz de la época, que contiene solo la cabecera epoch.opened. Cada commit contiene en messages/ solo los ficheros de su lote.
+
+    rama["gacp/members/ana/e000001"] --> c3
+    c3["commit 3<br/>#lt;id-5#gt;.json<br/>#lt;id-6#gt;.json"] -- "padre" --> c2
+    c2["commit 2<br/>#lt;id-4#gt;.json"] -- "padre" --> c1
+    c1["commit 1<br/>#lt;id-1#gt;.json<br/>#lt;id-2#gt;.json<br/>#lt;id-3#gt;.json"] -- "padre" --> raiz
+    raiz["raíz de la época<br/>cabecera epoch.opened"]
+```
+
 Consecuencias, comprobadas en la suite de conformidad (C01, C03 y C06):
 
 - Escribir un lote cuesta proporcionalmente al lote, no al historial.
 - El árbol de la cabeza de un flujo solo muestra el último lote. Un lector nuevo DEBE recorrer los _commits_ de la época, y un clon superficial (`--depth 1`) no sirve para leer.
 - La interfaz web del proveedor solo mostrará el último lote. Las herramientas de lectura de GACP son la vía de inspección.
+
+Por ejemplo, el árbol del _commit_ 3 de arriba, que es la cabeza, contiene solo su lote:
+
+```mermaid
+treeView-beta
+    "árbol del commit 3"
+        "messages/"
+            "#lt;id-5#gt;.json"
+            "#lt;id-6#gt;.json"
+```
 
 Un lector DEBE leer los mensajes de un _commit_ listando su directorio `messages/` y NO DEBE depender de la diferencia con el padre. Cualquier otra ruta del árbol se ignora.
 
@@ -402,6 +440,31 @@ Resultado del _push_:
 | Rechazo no _fast-forward_            | Ejecutar la reconciliación (7.3).                                           |
 | Rechazo por permisos o por un _hook_ | Error permanente `E_PUBLISH_DENIED`. Los mensajes siguen en el flujo local. |
 
+El conjunto, con la reconciliación de 7.3:
+
+```mermaid
+flowchart TD
+    accTitle: Publicación de mensajes
+    accDescr: El cliente valida los mensajes, construye el lote y actualiza la rama local, con lo que el mensaje ya es durable. Después hace push sin forzar. Si se acepta, termina. Si falla la red, reintenta. Si se rechaza por no ser fast-forward, reconcilia y vuelve a hacer push. Si se rechaza por permisos o por un hook, falla con E_PUBLISH_DENIED.
+
+    validar["Validar cada mensaje<br/>contra el esquema y los límites"]
+    validar -- "inválido" --> invalido["E_INVALID_MESSAGE o E_TOO_LARGE<br/>no se publica nada"]
+    validar -- "válido" --> construir["Asignar id y created_at<br/>Construir el lote y actualizar la rama local"]
+    construir --> durable["El mensaje es durable<br/>El cliente devuelve el id"]
+    durable --> push["git push origin ref:ref<br/>sin forzar"]
+    push -- "aceptado o up-to-date" --> fin["Terminado"]
+    push -- "fallo de red" --> espera["Reintentar con espera creciente"]
+    espera --> push
+    push -- "permisos o hook" --> denegado["E_PUBLISH_DENIED<br/>los mensajes siguen en el flujo local"]
+    push -- "no fast-forward" --> fetch
+
+    subgraph reconciliacion["Reconciliación (7.3)"]
+        fetch["fetch de la cabeza remota"] --> rehacer["Rehacer los commits locales sobre ella<br/>sin la raíz propia ni los mensajes ya presentes"]
+        rehacer --> actualizar["Actualizar la rama local"]
+    end
+    actualizar --> push
+```
+
 ### 7.3. Reconciliación
 
 Un rechazo no _fast-forward_ significa que otro cliente del mismo miembro avanzó el buzón. Es un caso normal, no un error:
@@ -473,6 +536,26 @@ Los mensajes que pasan se guardan en la bandeja de entrada local y, después, se
 
 El cursor DEBE conservarse fuera del repositorio hub.
 
+El conjunto de 8.1 a 8.3:
+
+```mermaid
+flowchart TD
+    accTitle: Sincronización de mensajes
+    accDescr: El cliente lista las ramas del hub y las compara con sus cursores y con el registro. Si no hay diferencias, no hay novedades. Si las hay, descarga sin borrar, lee el registro y, para cada flujo cuyo miembro está registrado, lee los commits nuevos y valida cada mensaje. Los que pasan se guardan en la bandeja y después se actualiza el cursor. Los que no, se descartan y se registran.
+
+    ls["git ls-remote 'refs/heads/gacp/*'"] --> comparar{"¿Difiere de los cursores<br/>o del registro?"}
+    comparar -- "no" --> nada["Sin novedades"]
+    comparar -- "sí" --> fetch["git fetch<br/>sin --prune"]
+    fetch --> registro["Leer el registro<br/>antes que los flujos"]
+    registro --> miembro{"¿El miembro del flujo<br/>está registrado?"}
+    miembro -- "no" --> ignorar["Ignorar el flujo completo<br/>sin crear su cursor<br/>E_UNREGISTERED_MEMBER"]
+    miembro -- "sí" --> leer["Leer los commits nuevos<br/>desde el cursor, o desde la raíz<br/>si no hay cursor o hay discontinuidad"]
+    leer --> validar{"Validar cada mensaje:<br/>ruta e id, tamaño, esquema y versión,<br/>from, destinatario y no visto"}
+    validar -- "pasa" --> bandeja["Guardar en la bandeja local"]
+    bandeja --> cursor["Actualizar el cursor"]
+    validar -- "no pasa" --> cuarentena["Descartar y registrar<br/>la lectura continúa"]
+```
+
 ## 9. Semántica de entrega
 
 ### 9.1. Garantías
@@ -488,6 +571,41 @@ El cursor DEBE conservarse fuera del repositorio hub.
 - Estados, en orden: `received` (registrado), `accepted` (se acepta gestionarlo) y `processed` (procesamiento completado).
 - El estado de la bandeja se persiste antes de publicar la confirmación. Si el cliente reinicia, DEBE volver a emitir las confirmaciones pendientes.
 - Los mensajes sin `requires_ack` no generan confirmaciones, para no duplicar el tráfico.
+
+Una confirmación entre dos miembros, con el orden de los estados:
+
+```mermaid
+sequenceDiagram
+    accTitle: Confirmaciones de un mensaje
+    accDescr: Ana publica un mensaje con requires_ack en su flujo. Bob lo recibe al sincronizar, guarda su estado en la bandeja y publica en su flujo una confirmación received dirigida a Ana. Puede publicar después accepted y processed. Ana las recibe al sincronizar.
+
+    participant ana as Ana
+    participant hub as Hub
+    participant bob as Bob
+
+    ana->>hub: mensaje con requires_ack true
+    hub-->>bob: sync
+    Note over bob: guarda el estado en la bandeja<br/>antes de publicar la confirmación
+    bob->>hub: ack received (reply_to = id, to = ana)
+    opt si acepta gestionarlo
+        bob->>hub: ack accepted
+    end
+    opt al completar el procesamiento
+        bob->>hub: ack processed
+    end
+    hub-->>ana: sync
+```
+
+```mermaid
+stateDiagram-v2
+    accTitle: Estados de una confirmación
+    accDescr: Los estados, en orden, son received, accepted y processed.
+
+    [*] --> received
+    received --> accepted
+    accepted --> processed
+    processed --> [*]
+```
 
 ## 10. Recuperación tras fallos
 
@@ -548,6 +666,30 @@ Los errores anteriores son del cliente. Un mensaje de tipo `error` es independie
 4. `gacp admin approve` valida la solicitud, escribe `members/<miembro>.json` con `status: active` en `gacp/registry` y borra la rama de la solicitud. `gacp admin reject` solo borra la rama.
 5. Opcional (L1): el administrador crea en el proveedor la regla que limita `gacp/members/<miembro>/*` a la cuenta del miembro (H3).
 6. El miembro ejecuta `gacp doctor`, que confirma el acceso, el registro y el _hook_. Su primera publicación abre la época `e000001` (6.4).
+
+```mermaid
+sequenceDiagram
+    accTitle: Alta de un miembro
+    accDescr: La persona ejecuta gacp join, que publica su solicitud en el hub. El administrador la ve, comprueba la identidad y la aprueba, con lo que se escribe la entrada del registro y se borra la solicitud, o la rechaza y solo se borra. Opcionalmente crea la regla del proveedor. La persona ejecuta gacp doctor y su primera publicación abre la época e000001.
+
+    participant persona as Persona
+    participant hub as Hub
+    participant admin as Administrador
+
+    persona->>hub: gacp join: publica gacp/requests/#lt;miembro#gt; e instala el hook
+    admin->>hub: gacp admin requests o gacp status: ve la solicitud
+    Note over admin: comprueba que la persona es quien dice ser<br/>y que account es su cuenta
+    alt aprueba
+        admin->>hub: gacp admin approve: escribe members/#lt;miembro#gt;.json<br/>en gacp/registry y borra la solicitud
+        opt nivel L1
+            admin->>hub: crea la regla del proveedor sobre gacp/members/#lt;miembro#gt;/*
+        end
+    else rechaza
+        admin->>hub: gacp admin reject: borra la solicitud
+    end
+    persona->>hub: gacp doctor: confirma acceso, registro y hook
+    persona->>hub: primera publicación: abre la época e000001
+```
 
 Un miembro que añade otro agente o una máquina nueva no necesita otra alta: instala el cliente, que reconstruye su estado desde el hub, y publica en el mismo buzón.
 
