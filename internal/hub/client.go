@@ -43,6 +43,9 @@ type Client struct {
 	now    func() time.Time
 	unlock func()
 	reader *gitx.ObjectReader
+	// refCache holds refs/heads/gacp/ and refs/remotes/gacp/, read once and
+	// kept current by the client's own ref updates. A fetch clears it.
+	refCache map[string]string
 }
 
 // Open opens and locks the state directory at home. agent is the optional
@@ -90,6 +93,71 @@ func (c *Client) objects() (*gitx.ObjectReader, error) {
 	return c.reader, nil
 }
 
+// refs returns the client's local and remote-tracking GACP references.
+func (c *Client) refs() (map[string]string, error) {
+	if c.refCache == nil {
+		refs, err := c.repo.Refs(protocol.HeadsPrefix, trackingRoot)
+		if err != nil {
+			return nil, err
+		}
+		c.refCache = refs
+	}
+	return c.refCache, nil
+}
+
+// refsUnder returns the cached references under prefix.
+func (c *Client) refsUnder(prefix string) (map[string]string, error) {
+	refs, err := c.refs()
+	if err != nil {
+		return nil, err
+	}
+	matching := map[string]string{}
+	for ref, id := range refs {
+		if strings.HasPrefix(ref, prefix) {
+			matching[ref] = id
+		}
+	}
+	return matching, nil
+}
+
+// updateRef moves ref from oldID to newID (see gitx.Repo.UpdateRef) and keeps
+// the cache current.
+func (c *Client) updateRef(ref, newID, oldID string) error {
+	if err := c.repo.UpdateRef(ref, newID, oldID); err != nil {
+		c.refCache = nil
+		return err
+	}
+	c.cacheRef(ref, newID)
+	return nil
+}
+
+// setRef points a remote-tracking ref at id and keeps the cache current.
+func (c *Client) setRef(ref, id string) error {
+	if err := c.repo.SetRef(ref, id); err != nil {
+		c.refCache = nil
+		return err
+	}
+	c.cacheRef(ref, id)
+	return nil
+}
+
+func (c *Client) cacheRef(ref, id string) {
+	if c.refCache == nil {
+		return
+	}
+	if id == "" {
+		delete(c.refCache, ref)
+	} else {
+		c.refCache[ref] = id
+	}
+}
+
+// fetch downloads refspecs from the hub. It clears the ref cache.
+func (c *Client) fetch(refspecs ...string) error {
+	c.refCache = nil
+	return c.repo.Fetch(refspecs...)
+}
+
 func (c *Client) identity() gitx.Identity {
 	return gitx.Identity{Name: c.member, Email: c.member + "@gacp.invalid", When: c.now()}
 }
@@ -125,11 +193,11 @@ func (e epochState) pending() bool { return e.local != "" && e.local != e.tracki
 
 // ownEpochs returns the member's epochs known locally or remotely, oldest first.
 func (c *Client) ownEpochs() ([]epochState, error) {
-	local, err := c.repo.Refs(protocol.MembersPrefix + c.member + "/")
+	local, err := c.refsUnder(protocol.MembersPrefix + c.member + "/")
 	if err != nil {
 		return nil, err
 	}
-	tracking, err := c.repo.Refs(trackingMembers + c.member + "/")
+	tracking, err := c.refsUnder(trackingMembers + c.member + "/")
 	if err != nil {
 		return nil, err
 	}

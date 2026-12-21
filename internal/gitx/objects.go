@@ -16,22 +16,17 @@ import (
 // `git cat-file --batch` process, so reading many commits does not start one
 // process per object.
 type ObjectReader struct {
-	stdin    io.WriteCloser
-	stdout   *bufio.Reader
-	wait     func() error
-	idLength int // binary object id length: 20 for SHA-1, 32 for SHA-256
+	stdin  io.WriteCloser
+	stdout *bufio.Reader
+	wait   func() error
+	// idLength is the binary object id length: 20 for SHA-1, 32 for SHA-256.
+	// It is taken from the hex ids that cat-file prints, so the object format
+	// needs no extra git process.
+	idLength int
 }
 
 // Objects starts an object reader. Close it when done.
 func (r *Repo) Objects() (*ObjectReader, error) {
-	format, err := r.output("rev-parse", "--show-object-format")
-	if err != nil {
-		return nil, err
-	}
-	idLength := 20
-	if format == "sha256" {
-		idLength = 32
-	}
 	cmd := r.command("cat-file", "--batch")
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -44,7 +39,7 @@ func (r *Repo) Objects() (*ObjectReader, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("starting git cat-file: %w", err)
 	}
-	return &ObjectReader{stdin: stdin, stdout: bufio.NewReader(stdout), wait: cmd.Wait, idLength: idLength}, nil
+	return &ObjectReader{stdin: stdin, stdout: bufio.NewReader(stdout), wait: cmd.Wait}, nil
 }
 
 // Close stops the reader process.
@@ -97,6 +92,7 @@ func (o *ObjectReader) read(spec string, maxSize int) (string, []byte, error) {
 	if err != nil {
 		return "", nil, fmt.Errorf("unexpected git cat-file header %q", strings.TrimSpace(header))
 	}
+	o.idLength = len(fields[0]) / 2
 	if maxSize >= 0 && size > maxSize {
 		// Skip the object and its trailing newline to keep the stream in sync.
 		if _, err := io.CopyN(io.Discard, o.stdout, int64(size)+1); err != nil {

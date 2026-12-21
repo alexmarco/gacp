@@ -17,14 +17,11 @@ var messageFile = regexp.MustCompile(`^([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89
 // maxRegistryEntryBytes bounds registry files read from the hub.
 const maxRegistryEntryBytes = 64 * 1024
 
-// fetchUpdates runs detection (spec 8.1): ls-remote, then a fetch with
-// explicit refspecs only if something changed.
-func (c *Client) fetchUpdates() error {
-	remote, err := c.repo.LsRemote(protocol.HeadsPrefix + "*")
-	if err != nil {
-		return err
-	}
-	tracking, err := c.repo.Refs(trackingRoot)
+// fetchUpdates completes detection (spec 8.1): given the ls-remote of
+// refs/heads/gacp/*, it fetches with explicit refspecs only if a stream or the
+// registry changed.
+func (c *Client) fetchUpdates(remote map[string]string) error {
+	tracking, err := c.refsUnder(trackingRoot)
 	if err != nil {
 		return err
 	}
@@ -47,16 +44,17 @@ func (c *Client) fetchUpdates() error {
 	if registryExists {
 		refspecs = append(refspecs, "+"+protocol.RegistryRef+":"+trackingRegistry)
 	}
-	return c.repo.Fetch(refspecs...)
+	return c.fetch(refspecs...)
 }
 
 // readRegistry loads the registered members from the last fetched registry.
 func (c *Client) readRegistry(warn func(protocol.Code, string, ...any)) (map[string]protocol.RegistryEntry, error) {
 	members := map[string]protocol.RegistryEntry{}
-	head, err := c.repo.ResolveRef(trackingRegistry)
-	if err != nil || head == "" {
+	refs, err := c.refs()
+	if err != nil || refs[trackingRegistry] == "" {
 		return members, err
 	}
+	head := refs[trackingRegistry]
 	objects, err := c.objects()
 	if err != nil {
 		return nil, err
@@ -120,16 +118,19 @@ type stream struct {
 // receive reads every fetched stream and delivers new messages (spec 8.2
 // and 8.3). It returns the number of messages delivered.
 func (c *Client) receive(warn func(protocol.Code, string, ...any)) (int, error) {
-	registry, err := c.readRegistry(warn)
+	refs, err := c.refsUnder(trackingMembers)
 	if err != nil {
 		return 0, err
 	}
-	refs, err := c.repo.Refs(trackingMembers)
+	cursors, err := c.Store.Cursors()
 	if err != nil {
 		return 0, err
 	}
 	var streams []stream
 	for ref, head := range refs {
+		if cursors[ref] == head {
+			continue // nothing new; streams without a cursor are always read
+		}
 		member, epoch, ok := protocol.ParseStreamRef(trackingMembers, ref)
 		if !ok {
 			warn(protocol.ErrInvalidMessage, "ignoring unexpected branch %s", strings.TrimPrefix(ref, "refs/remotes/"))
@@ -145,11 +146,14 @@ func (c *Client) receive(warn func(protocol.Code, string, ...any)) (int, error) 
 		}
 		return streams[i].epoch < streams[j].epoch
 	})
-
-	cursors, err := c.Store.Cursors()
+	if len(streams) == 0 {
+		return 0, nil
+	}
+	registry, err := c.readRegistry(warn)
 	if err != nil {
 		return 0, err
 	}
+
 	delivered := 0
 	unregistered := map[string]bool{}
 	for _, s := range streams {
@@ -164,9 +168,6 @@ func (c *Client) receive(warn func(protocol.Code, string, ...any)) (int, error) 
 			continue
 		}
 		cursor := cursors[s.ref]
-		if cursor == s.head {
-			continue
-		}
 		base := cursor
 		if cursor != "" {
 			ancestor, err := c.repo.IsAncestor(cursor, s.head)
