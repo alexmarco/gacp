@@ -81,6 +81,9 @@ func TestProtocolErrorsMapToExitCodes(t *testing.T) {
 		protocol.ErrRejectedNonFF:      ExitConflict,
 		protocol.ErrUnregisteredMember: ExitConflict,
 		protocol.ErrRemoteUnavailable:  ExitFailure,
+		protocol.ErrNotConfigured:      ExitConflict,
+		protocol.ErrLocked:             ExitConflict,
+		protocol.ErrNotFound:           ExitNotFound,
 		"E_FUTURE_CODE":                ExitFailure,
 	}
 	for code, want := range cases {
