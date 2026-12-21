@@ -277,6 +277,11 @@ func (c *Client) deliverCommit(s stream, commit string, warn func(protocol.Code,
 			DeliveredAt: c.now().UTC(),
 			Status:      protocol.AckStatuses[0],
 		}
+		if message.Type == protocol.TypeAck {
+			// A receipt asks for nothing, so it is stored as handled: it stays
+			// readable but is neither listed nor counted as unread.
+			inboxEntry.Status = protocol.AckStatuses[len(protocol.AckStatuses)-1]
+		}
 		if message.RequiresAck {
 			// Persisted before the ack is published (spec 9.2).
 			inboxEntry.PendingAck = protocol.AckStatuses[0]

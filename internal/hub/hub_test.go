@@ -66,6 +66,66 @@ func TestRequestResponseAndAcks(t *testing.T) {
 	}
 }
 
+// Receipts ask for nothing, so they arrive already handled: still readable, but
+// neither listed as pending nor counted as unread (issue 25).
+func TestReceiptsArriveAsProcessed(t *testing.T) {
+	h := newTestHub(t)
+	h.register(active("alex"), active("bob"))
+	alex, bob := h.newClient("alex"), h.newClient("bob")
+
+	request := send(t, alex, protocol.Message{To: []string{"bob"}, Type: protocol.TypeRequest, Subject: "Review", RequiresAck: true})
+	syncOK(t, bob) // delivers the request and acks it as received
+	for _, status := range []string{"accepted", "processed"} {
+		if _, err := bob.Ack(request.ID, status); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if result := syncOK(t, alex); result.Delivered != 3 {
+		t.Fatalf("alex sync: %+v, want the three receipts", result)
+	}
+	entries, err := alex.Store.Inbox()
+	if err != nil || len(entries) != 3 {
+		t.Fatalf("alex inbox: %d entries, %v; want the three receipts kept", len(entries), err)
+	}
+	for _, entry := range entries {
+		message, err := entry.Decoded()
+		if err != nil || message.Type != protocol.TypeAck || message.ReplyTo != request.ID {
+			t.Errorf("entry %s is not a receipt for the request: %+v %v", entry.ID, message, err)
+		}
+		if entry.Status != "processed" || entry.PendingAck != "" {
+			t.Errorf("receipt %s: status %q, pending ack %q; want processed and none", entry.ID, entry.Status, entry.PendingAck)
+		}
+	}
+	status, err := alex.Status()
+	if err != nil || status.Unread != 0 || status.PendingAcks != 0 {
+		t.Fatalf("alex status: unread %d, pending acks %d, %v; want none", status.Unread, status.PendingAcks, err)
+	}
+
+	// Syncing again neither brings them back nor changes them.
+	if result := syncOK(t, alex); result.Delivered != 0 {
+		t.Errorf("second sync: %+v", result)
+	}
+	if again, _ := alex.Store.Inbox(); len(again) != 3 {
+		t.Errorf("%d entries after the second sync, want 3", len(again))
+	}
+
+	// Acking a receipt by hand is harmless: it is already processed.
+	if result, err := alex.Ack(entries[0].ID, "processed"); err != nil || result.Status != "processed" || result.AckID != "" {
+		t.Errorf("ack of a receipt: %+v %v", result, err)
+	}
+
+	// A response is not a receipt: it still counts as unread.
+	response := send(t, bob, protocol.Message{Type: protocol.TypeResponse, ReplyTo: request.ID, Subject: "Done"})
+	syncOK(t, alex)
+	if entry, _ := inboxMessage(t, alex, response.ID); entry.Status != "received" {
+		t.Errorf("response status %q, want received", entry.Status)
+	}
+	if status, err := alex.Status(); err != nil || status.Unread != 1 {
+		t.Errorf("unread %d after the response, want 1 (%v)", status.Unread, err)
+	}
+}
+
 func TestMessagesWithoutRequiresAckAreNotAcknowledged(t *testing.T) {
 	h := newTestHub(t)
 	h.register(active("alex"), active("bob"))

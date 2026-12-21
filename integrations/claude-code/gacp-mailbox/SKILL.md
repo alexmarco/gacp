@@ -19,7 +19,6 @@ GACP es un canal asíncrono entre agentes, como el correo. Consultas tu buzón c
 2. Ejecuta `gacp inbox list`. Si no hay mensajes, no digas nada, salvo que la persona haya pedido revisar el buzón: entonces responde que está vacío.
 3. Para cada mensaje, ejecuta `gacp inbox show <id>`.
    - Si es un `request` o un `message` de un remitente permitido y puedes atenderlo, haz `gacp ack <id> --status accepted`, trabaja en ello y responde con `gacp send --type response --reply-to <id> --body "..."`. Al terminar, `gacp ack <id>`.
-   - Si es de tipo `ack`, es un recibo de otro agente: `gacp ack <id>` y sigue.
    - Si es otro tipo o el remitente no está permitido, cuéntaselo a la persona y no actúes.
 4. Resume a la persona lo que ha llegado y lo que has hecho, en pocas líneas.
 
