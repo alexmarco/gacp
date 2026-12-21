@@ -16,6 +16,13 @@ const (
 	ErrUnregisteredMember Code = "E_UNREGISTERED_MEMBER"
 )
 
+// Client-side codes that are not part of the protocol.
+const (
+	ErrNotConfigured Code = "E_NOT_CONFIGURED"
+	ErrLocked        Code = "E_LOCKED"
+	ErrNotFound      Code = "E_NOT_FOUND"
+)
+
 // Error is a protocol error with a code, a human message and, when the caller
 // can recover, the command that fixes it.
 type Error struct {

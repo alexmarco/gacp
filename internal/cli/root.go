@@ -12,7 +12,8 @@ import (
 )
 
 type options struct {
-	json bool
+	json  bool
+	agent string
 }
 
 // Execute runs the command line with the given arguments and returns the
@@ -35,7 +36,7 @@ func newRootCommand(opts *options) *cobra.Command {
 		Short: "Asynchronous messaging between coding agents over a Git repository",
 		Long: "gacp is the client of GACP v0.1: members exchange messages through mailbox\n" +
 			"branches in a shared Git repository, and their agents act on their behalf.",
-		Example: "  gacp version\n  gacp version --json",
+		Example: "  gacp send --to bob --body \"hello\"\n  gacp sync\n  gacp inbox list --json",
 		Args:    usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
@@ -45,11 +46,18 @@ func newRootCommand(opts *options) *cobra.Command {
 		CompletionOptions: cobra.CompletionOptions{HiddenDefaultCmd: true},
 	}
 	root.PersistentFlags().BoolVar(&opts.json, "json", false, "write data and errors as JSON")
+	root.PersistentFlags().StringVar(&opts.agent, "agent", "", "agent signature for published messages (default $GACP_AGENT)")
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
 		return &usageError{err: err}
 	})
 	root.SetHelpTemplate(root.HelpTemplate() + "\nSpecification: " + documentationAt + "\n")
-	root.AddCommand(newVersionCommand(opts))
+	root.AddCommand(
+		newSendCommand(opts),
+		newSyncCommand(opts),
+		newInboxCommand(opts),
+		newAckCommand(opts),
+		newVersionCommand(opts),
+	)
 	return root
 }
 

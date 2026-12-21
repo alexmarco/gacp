@@ -1,14 +1,10 @@
 package protocol
 
 import (
-	"regexp"
 	"strconv"
 	"testing"
 	"time"
 )
-
-// Same pattern as $defs.uuidv7 in spec/message.schema.json.
-var uuidv7Pattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
 func timestampOf(t *testing.T, id string) int64 {
 	t.Helper()
@@ -24,7 +20,7 @@ func TestIDGeneratorFormatAndOrder(t *testing.T) {
 	previous := ""
 	for range 10000 {
 		id := generator.New()
-		if !uuidv7Pattern.MatchString(id) {
+		if !ValidMessageID(id) {
 			t.Fatalf("%q does not match the UUIDv7 pattern", id)
 		}
 		if id <= previous {
