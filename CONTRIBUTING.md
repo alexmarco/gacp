@@ -42,4 +42,4 @@ Estas diferencias con la política estándar de repositorios son deliberadas. Cu
 | Tema                             | En este repositorio                                 | Motivo                                                                                        | Acordado   |
 | :------------------------------- | :-------------------------------------------------- | :-------------------------------------------------------------------------------------------- | :--------- |
 | Protección de `main` y `develop` | Sin protección en GitHub. Se respeta por convención | GitHub no ofrece protección de ramas ni _rulesets_ en repositorios privados del plan gratuito | 2026-12-21 |
-| CI, Release Please y Dependabot  | Aún no configurados                                 | No existe código todavía. Se plantearán con la primera versión del cliente                    | 2026-12-21 |
+| Release Please y Dependabot      | Aún no configurados                                 | El CI ya está configurado. Se plantearán con la primera versión del cliente                   | 2026-12-21 |
