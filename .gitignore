@@ -1,0 +1,3 @@
+# Client binaries built with `go build ./cmd/gacp`
+/gacp
+/gacp.exe
