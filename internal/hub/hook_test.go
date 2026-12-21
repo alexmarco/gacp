@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -95,5 +96,77 @@ func TestCheckPrePush(t *testing.T) {
 	violations, err = CheckPrePush(strings.NewReader(line(e.own, e.head, e.head)), repoDir, home)
 	if err != nil || len(violations) != 0 {
 		t.Fatalf("a push with nothing new: %v %v", violations, err)
+	}
+}
+
+func hookWarnings(result SyncResult) []Warning {
+	var found []Warning
+	for _, warning := range result.Warnings {
+		if warning.Code == warningHook {
+			found = append(found, warning)
+		}
+	}
+	return found
+}
+
+// Every sync checks the hook (DR02, spec 14.3) and warns without failing.
+func TestSyncChecksTheHook(t *testing.T) {
+	h := newTestHub(t)
+	h.register(active("alex"))
+	alex := h.newClient("alex")
+	repo := filepath.Join(alex.Store.Home, "hub.git")
+
+	expectWarning := func(want string) {
+		t.Helper()
+		got := hookWarnings(syncOK(t, alex))
+		if len(got) != 1 || !strings.Contains(got[0].Message, want) {
+			t.Fatalf("hook warnings %+v, want one mentioning %q", got, want)
+		}
+	}
+
+	// A client without a binary path, such as a library caller, is not checked.
+	if got := hookWarnings(syncOK(t, alex)); len(got) != 0 {
+		t.Fatalf("warning without a binary path: %+v", got)
+	}
+
+	alex.Exe = "/opt/gacp/gacp"
+	expectWarning("not installed")
+
+	path, _, err := InstallHook(repo, alex.Exe, alex.Store.Home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// With the hook where git puts it, the check is a file read: no git process.
+	count := countProcesses(t, func() {
+		if got := hookWarnings(syncOK(t, alex)); len(got) != 0 {
+			t.Errorf("warning with a current hook: %+v", got)
+		}
+	})
+	if slices.Contains(count.commands, "-C") {
+		t.Errorf("the hook check started a git process: %v", count.commands)
+	}
+
+	alex.Exe = "/opt/other/gacp"
+	expectWarning("out of date")
+	alex.Exe = "/opt/gacp/gacp"
+
+	if err := os.WriteFile(path, []byte("#!/bin/sh\necho mine\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	expectWarning("did not install")
+
+	// A hook kept in a shared core.hooksPath is current, so there is no warning.
+	shared := filepath.Join(t.TempDir(), "shared-hooks")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "--git-dir="+repo, "config", "core.hooksPath", shared).CombinedOutput(); err != nil {
+		t.Fatalf("git config: %s", out)
+	}
+	if _, result, err := InstallHook(repo, alex.Exe, alex.Store.Home); err != nil || result != HookInstalled {
+		t.Fatalf("install in the shared directory: %q %v", result, err)
+	}
+	if got := hookWarnings(syncOK(t, alex)); len(got) != 0 {
+		t.Fatalf("warning for a hook in core.hooksPath: %+v", got)
 	}
 }

@@ -67,6 +67,39 @@ func InspectHook(repoPath, exe, home string) (path, state string, err error) {
 	return path, HookCurrent, nil
 }
 
+// warningHook is the Warning code of the DR02 check that every sync runs.
+const warningHook protocol.Code = "DR02"
+
+// hookWarning checks, on every sync, that the pre-push hook of the local hub
+// copy is installed and current (spec 14.3, DR02). It returns the text of a
+// warning, or "" when there is nothing to say.
+//
+// The usual case is one file read: the hook is where git puts it by default.
+// Only when it is not there does it ask git where core.hooksPath points, so a
+// hook kept in a shared directory does not trigger a warning. Clients without
+// a binary path, such as library callers, are not checked; gacp doctor reports
+// what it cannot decide here.
+func (c *Client) hookWarning() string {
+	if c.Exe == "" {
+		return ""
+	}
+	home := c.Store.Home
+	repo := filepath.Join(home, "hub.git")
+	if data, err := os.ReadFile(filepath.Join(repo, "hooks", "pre-push")); err == nil && string(data) == hookScript(c.Exe, home) {
+		return ""
+	}
+	path, state, err := InspectHook(repo, c.Exe, home)
+	switch {
+	case err != nil || state == HookCurrent:
+		return ""
+	case state == HookMissing:
+		return fmt.Sprintf("the pre-push hook is not installed in %s, so plain git pushes are not checked; run: gacp hook install", path)
+	case state == HookStale:
+		return fmt.Sprintf("the pre-push hook at %s is out of date: it runs another gacp binary or state directory; run: gacp hook install", path)
+	}
+	return fmt.Sprintf("%s is a pre-push hook that gacp did not install, so it may not run the protocol checks; run: gacp doctor", path)
+}
+
 // InstallHook installs or updates the pre-push hook of the repository at
 // repoPath. It never replaces a hook that gacp did not install: the caller
 // gets E_HOOK_EXISTS and the line to add to it. The result is "installed",
