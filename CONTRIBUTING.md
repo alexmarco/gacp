@@ -44,12 +44,12 @@ Las versiones se publican desde `main` con una etiqueta [SemVer](https://semver.
 
    ```bash
    git switch main && git pull --ff-only origin main
-   git tag -a v0.1.0 -m "v0.1.0"
-   git push origin v0.1.0
+   git tag -a vX.Y.Z -m "vX.Y.Z"
+   git push origin vX.Y.Z
    ```
 
-3. El flujo `release.yml` comprueba la etiqueta y que esté en `main`, ejecuta las pruebas, compila el cliente para Linux, macOS y Windows (`amd64` y `arm64`), comprueba los archivos y publica la _release_ con las notas generadas y el fichero `SHA256SUMS`.
-4. Comprueba la _release_: descarga un archivo y el fichero de sumas con `gh release download v0.1.0 -R alexmarco/gacp`, verifica con `sha256sum -c SHA256SUMS --ignore-missing` y ejecuta `gacp version`.
+3. El flujo `release.yml` comprueba la etiqueta y que esté en `main`, ejecuta las pruebas, compila el cliente para Linux, macOS y Windows (`amd64` y `arm64`), comprueba los archivos (las sumas, el permiso de ejecución y que ningún binario salga de un árbol de trabajo modificado) y publica la _release_ con las notas generadas y el fichero `SHA256SUMS`.
+4. Comprueba la _release_: descarga un archivo y el fichero de sumas con `gh release download vX.Y.Z -R alexmarco/gacp`, verifica con `sha256sum -c SHA256SUMS --ignore-missing` y ejecuta `gacp version`, que debe informar de la versión y no llevar `+modified`. Indica siempre la etiqueta: mientras todas las versiones sean _pre-release_, `gh release download` sin ella no encuentra ninguna.
 
 Los archivos se construyen con `scripts/package-release.sh <versión> <directorio>`, que también sirve para probarlos en local. La versión no lleva la `v` inicial.
 

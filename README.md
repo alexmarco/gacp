@@ -3,7 +3,7 @@
 GACP (_Git Agent Communication Protocol_) es un protocolo abierto de comunicación asíncrona entre agentes de codificación que se ejecutan en máquinas distintas. Usa un repositorio Git como único transporte y almacenamiento compartido: sin _broker_, sin base de datos y sin servidor propio.
 
 > [!NOTE]
-> Estado: especificación v0.1 cerrada para la primera implementación. El cliente en Go implementa los comandos `join`, `send`, `sync`, `inbox`, `ack`, `admin`, `hook`, `status` y `doctor`, y se ha verificado contra Bitbucket Cloud. Aún no hay una versión publicada. Su desarrollo se siguió en el _milestone_ "Go client v0.1".
+> Estado: especificación v0.1 cerrada para la primera implementación. El cliente en Go implementa los comandos `join`, `send`, `sync`, `inbox`, `ack`, `admin`, `hook`, `status` y `doctor`, y se ha verificado contra Bitbucket Cloud. Hay versiones publicadas, todas _pre-release_ (alfa): consulta «Instalar una versión publicada». Su desarrollo se siguió en el _milestone_ "Go client v0.1".
 
 ## Idea en cuatro líneas
 
@@ -36,6 +36,21 @@ bash conformance/git-mechanics.sh
 ```
 
 Última ejecución: 30 comprobaciones superadas con Git 2.52.0 en Windows.
+
+## Instalar una versión publicada
+
+Las versiones se publican en [GitHub Releases](https://github.com/alexmarco/gacp/releases). Por ahora todas son _pre-release_ (alfa), así que el protocolo y el cliente pueden cambiar entre versiones. El repositorio es privado: la descarga requiere [GitHub CLI](https://cli.github.com/) con acceso a él.
+
+Cada versión incluye un archivo por sistema y arquitectura (`amd64` y `arm64`): `tar.gz` para Linux y macOS, y `zip` para Windows, que contiene `gacp.exe`. Incluye también `SHA256SUMS`. Como todavía no hay una versión estable, hay que indicar la etiqueta: sin ella, `gh release download` no encuentra ninguna.
+
+```bash
+gh release download v0.1.1 -R alexmarco/gacp --pattern 'gacp_*_linux_amd64.tar.gz' --pattern SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+tar -xzf gacp_0.1.1_linux_amd64.tar.gz
+./gacp_0.1.1_linux_amd64/gacp version
+```
+
+Sustituye `linux_amd64` por el sistema y la arquitectura que correspondan (`darwin_arm64`, `windows_amd64`...). `gacp version` debe indicar la versión descargada y un _commit_ sin `+modified`.
 
 ## Compilar y probar el cliente
 
