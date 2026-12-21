@@ -24,7 +24,13 @@ func openClient(opts *options) (*hub.Client, error) {
 	if agent == "" {
 		agent = os.Getenv("GACP_AGENT")
 	}
-	return hub.Open(home, agent)
+	client, err := hub.Open(home, agent)
+	if err != nil {
+		return nil, err
+	}
+	// Without the path, status and doctor cannot tell whether the hook is current.
+	client.Exe, _ = os.Executable()
+	return client, nil
 }
 
 func writeJSON(out io.Writer, value any) error {

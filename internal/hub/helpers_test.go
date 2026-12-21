@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -267,4 +268,119 @@ func rawMessage(t *testing.T, id, from string, to ...string) []byte {
 		t.Fatal(err)
 	}
 	return data
+}
+
+// git runs a git command directly in the hub repository, as an administrator
+// of the server would.
+func (h *testHub) git(args ...string) string {
+	h.t.Helper()
+	out, err := exec.Command("git", append([]string{"--git-dir=" + h.url}, args...)...).CombinedOutput()
+	if err != nil {
+		h.t.Fatalf("git %v: %s", args, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// rewrite points ref at a new, unrelated history made of files: what restoring
+// a branch from an old copy, or a forced push, would do.
+func (h *testHub) rewrite(ref string, files map[string][]byte) {
+	h.t.Helper()
+	var entries []gitx.TreeEntry
+	for name, data := range files {
+		blob, err := h.scratch.HashObject(data)
+		if err != nil {
+			h.t.Fatal(err)
+		}
+		entries = append(entries, gitx.TreeEntry{Mode: "100644", Type: "blob", ID: blob, Name: name})
+	}
+	commit := h.commitAndPush("refs/heads/zz-rewrite", "", "messages", entries)
+	h.git("update-ref", ref, commit)
+	h.git("update-ref", "-d", "refs/heads/zz-rewrite")
+}
+
+// registerFile writes one raw file under members/ in the registry, valid or not.
+func (h *testHub) registerFile(name string, data []byte) {
+	h.t.Helper()
+	parent := h.fetch(protocol.RegistryRef)
+	files := map[string]gitx.TreeEntry{}
+	if parent != "" {
+		objects, err := h.scratch.Objects()
+		if err != nil {
+			h.t.Fatal(err)
+		}
+		existing, err := objects.ReadTree(parent + ":members")
+		objects.Close()
+		if err != nil {
+			h.t.Fatal(err)
+		}
+		for _, entry := range existing {
+			files[entry.Name] = gitx.TreeEntry{Mode: entry.Mode, Type: "blob", ID: entry.ID, Name: entry.Name}
+		}
+	}
+	blob, err := h.scratch.HashObject(data)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	files[name] = gitx.TreeEntry{Mode: "100644", Type: "blob", ID: blob, Name: name}
+	var list []gitx.TreeEntry
+	for _, entry := range files {
+		list = append(list, entry)
+	}
+	h.commitAndPush(protocol.RegistryRef, parent, "members", list)
+}
+
+// refs lists everything under refs/heads/gacp/ on the hub.
+func (h *testHub) refs() map[string]string {
+	h.t.Helper()
+	refs, err := h.scratch.LsRemote(protocol.HeadsPrefix + "*")
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return refs
+}
+
+// rawHeader builds an epoch.opened header; previous is the previous_epoch
+// value, or nil for none.
+func rawHeader(t *testing.T, id, from string, previous any) []byte {
+	t.Helper()
+	data, err := json.Marshal(map[string]any{"protocol_versions": []string{"0.1"}, "previous_epoch": previous})
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := protocol.Message{
+		Protocol: "gacp", Version: "0.1", ID: id, From: from, To: []string{"*"}, Type: protocol.TypeEvent,
+		Event: protocol.EventEpochOpened, CreatedAt: "2026-12-21T10:00:00.000Z", Data: data,
+	}.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return encoded
+}
+
+// withHook gives the client a binary path and installs its hook.
+func withHook(t *testing.T, c *Client) {
+	t.Helper()
+	c.Exe = "/usr/local/bin/gacp"
+	if _, _, err := InstallHook(filepath.Join(c.Store.Home, "hub.git"), c.Exe, c.Store.Home); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func findings(result DoctorResult, id string) []Finding {
+	var matching []Finding
+	for _, finding := range result.Findings {
+		if finding.ID == id {
+			matching = append(matching, finding)
+		}
+	}
+	return matching
+}
+
+func runDoctor(t *testing.T, c *Client, fix bool) DoctorResult {
+	t.Helper()
+	result, err := c.Doctor(fix)
+	if err != nil {
+		t.Fatalf("doctor: %v", err)
+	}
+	return result
 }

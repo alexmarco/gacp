@@ -26,6 +26,10 @@ const (
 	ErrMemberTaken Code = "E_MEMBER_TAKEN"
 	// ErrAlreadyConfigured: the state directory belongs to another hub or member.
 	ErrAlreadyConfigured Code = "E_ALREADY_CONFIGURED"
+	// ErrHookExists: a pre-push hook that gacp did not install is in the way.
+	ErrHookExists Code = "E_HOOK_EXISTS"
+	// ErrProblemsFound: gacp doctor found problems.
+	ErrProblemsFound Code = "E_PROBLEMS_FOUND"
 )
 
 // Error is a protocol error with a code, a human message and, when the caller

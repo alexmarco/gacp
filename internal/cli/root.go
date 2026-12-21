@@ -58,6 +58,9 @@ func newRootCommand(opts *options) *cobra.Command {
 		newInboxCommand(opts),
 		newAckCommand(opts),
 		newAdminCommand(opts),
+		newHookCommand(opts),
+		newStatusCommand(opts),
+		newDoctorCommand(opts),
 		newVersionCommand(opts),
 	)
 	return root

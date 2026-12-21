@@ -193,18 +193,18 @@ func (c *Client) pushPending(remote map[string]string) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		var refspecs []string
+		var updates []RefUpdate
 		pushed := map[string]string{}
 		for _, epoch := range epochs {
 			if epoch.pending() {
-				refspecs = append(refspecs, epoch.ref+":"+epoch.ref)
+				updates = append(updates, RefUpdate{Ref: epoch.ref, Local: epoch.local, Remote: epoch.tracking})
 				pushed[epoch.ref] = epoch.local
 			}
 		}
-		if len(refspecs) == 0 {
+		if len(updates) == 0 {
 			return 0, nil
 		}
-		results, err := c.repo.Push(refspecs...)
+		results, err := c.push(PushPolicy{}, updates...)
 		if err != nil {
 			pending, _ := c.countPending()
 			return pending, err

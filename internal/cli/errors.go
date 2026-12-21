@@ -37,6 +37,8 @@ var exitCodes = map[protocol.Code]int{
 	protocol.ErrNotFound:           ExitNotFound,
 	protocol.ErrMemberTaken:        ExitConflict,
 	protocol.ErrAlreadyConfigured:  ExitConflict,
+	protocol.ErrHookExists:         ExitConflict,
+	protocol.ErrProblemsFound:      ExitFailure,
 }
 
 // usageError marks invalid invocations: unknown commands, flags or arguments.

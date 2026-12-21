@@ -85,8 +85,11 @@ type PushResult struct {
 // Push updates remote references without forcing. Each refspec is
 // "<local>:<remote>". A transport failure returns a *RemoteError; otherwise
 // there is one result per refspec, in order.
+//
+// The pre-push hook is not run: the client applies the same checks itself
+// before calling Push (spec 7.4), so running it again would only add a process.
 func (r *Repo) Push(refspecs ...string) ([]PushResult, error) {
-	args := append([]string{"push", "--porcelain", "origin"}, refspecs...)
+	args := append([]string{"push", "--porcelain", "--no-verify", "origin"}, refspecs...)
 	out, err := r.run(nil, nil, args...)
 	results := parsePorcelain(string(out))
 	if err != nil && len(results) == 0 {
