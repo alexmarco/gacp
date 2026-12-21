@@ -395,14 +395,18 @@ En un servidor Git genérico, H4 y H5 se corresponden con `receive.denyNonFastFo
 
 El script [conformance/host-checks.sh](../conformance/host-checks.sh) comprueba H1, H4 y H5 contra un remoto real. Solo crea y borra ramas `gacp/agents/zz-check-*` y no modifica ninguna otra referencia.
 
-| Proveedor                                 | Fecha      | H1     | H4          | H5          | H2 y H3    |
-| :---------------------------------------- | :--------- | :----- | :---------- | :---------- | :--------- |
-| Bitbucket Cloud (SSH), sin restricciones  | 2026-12-19 | Cumple | No aplicado | No aplicado | No probado |
-| Bitbucket Cloud (SSH), con reglas de rama | 2026-12-20 | Cumple | Cumple      | Cumple      | No probado |
+| Proveedor                                             | Fecha      | H1     | H4          | H5          | H2 y H3    |
+| :---------------------------------------------------- | :--------- | :----- | :---------- | :---------- | :--------- |
+| Bitbucket Cloud (SSH), sin restricciones              | 2026-12-19 | Cumple | No aplicado | No aplicado | No probado |
+| Bitbucket Cloud (SSH), con reglas de rama             | 2026-12-20 | Cumple | Cumple      | Cumple      | No probado |
+| Bitbucket Cloud, cuenta personal gratuita, sin reglas | 2026-12-21 | Cumple | No aplicado | No aplicado | No probado |
+| Bitbucket Cloud, cuenta personal gratuita, con reglas | 2026-12-21 | Cumple | Cumple      | Cumple      | No probado |
 
-Sin restricciones, Bitbucket aceptó el _force push_ y el borrado de un flujo. Las reglas H4 y H5 deben configurarse en el proveedor.
+Sin restricciones, Bitbucket aceptó el _force push_ y el borrado de un flujo. Las reglas H4 y H5 deben configurarse en el proveedor. El resultado se reprodujo en una cuenta personal del plan gratuito.
 
 En la segunda ejecución se crearon, mediante la API REST de Bitbucket Cloud, dos restricciones de rama de tipo `force` (impide reescribir el historial) y `delete` (impide borrar la rama), con selector `glob` y patrón `gacp/agents/zz-check-*`. El `*` alcanzó a una rama con barras intermedias (`gacp/agents/<instancia>/e000001`). Con las reglas activas, el _force push_ y el borrado se rechazaron. Después se eliminaron las reglas, y la rama de prueba se borró en un paso aparte, porque la regla `delete` también impide que el propio script la limpie.
+
+En la cuenta personal también se probó una regla de tipo `push` con las listas de usuarios y de grupos vacías sobre el mismo patrón. Con ella activa, el propietario del repositorio no pudo actualizar una rama existente ni crear una nueva bajo el patrón: la regla bloquea también a los administradores. No se pudo comprobar su efecto sobre el borrado, porque la rama que se intentó borrar no existía. Un administrador puede, en cualquier caso, modificar o eliminar la propia regla.
 
 H2 y H3 requieren una segunda identidad con acceso al repositorio y siguen sin verificarse. La regla de tipo `push` permite listar usuarios con permiso de escritura, pero no se ha probado que sirva para dar a cada instancia su propio flujo. Tampoco se han verificado Forgejo ni GitHub.
 
@@ -420,7 +424,7 @@ La suite actual verifica la mecánica de Git, no un cliente. Una prueba de extre
 ## 16. Cuestiones abiertas
 
 1. Prueba de extremo a extremo: dos clientes en máquinas diferentes contra un hub, con desconexión, recuperación y reinicio sin pérdida ni duplicados.
-2. Verificar H2 y H3 en el proveedor elegido, y H1, H4 y H5 en los proveedores que falten (ver sección 14.1). En Bitbucket H1, H4 y H5 están verificados con reglas de rama; falta H3.
+2. Verificar H2 y H3 en el proveedor elegido, y H1, H4 y H5 en los proveedores que falten (ver sección 14.1). En Bitbucket H1, H4 y H5 están verificados con reglas de rama; falta H3, para el que ya se sabe que una regla `push` bloquea también a los administradores.
 3. Validar los límites de la sección 5.6 y los umbrales de rotación y retención con tráfico real.
 4. Firmas de _commit_ y verificación de identidades (nivel L2).
 5. Adjuntos y cifrado.
