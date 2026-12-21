@@ -3,7 +3,7 @@
 GACP (_Git Agent Communication Protocol_) es un protocolo abierto de comunicación asíncrona entre agentes de codificación que se ejecutan en máquinas distintas. Usa un repositorio Git como único transporte y almacenamiento compartido: sin _broker_, sin base de datos y sin servidor propio.
 
 > [!NOTE]
-> Estado: especificación v0.1 cerrada para la primera implementación. Todavía no existe ninguna implementación de cliente.
+> Estado: especificación v0.1 cerrada para la primera implementación. El cliente en Go está en desarrollo; su avance se sigue en el _milestone_ "Go client v0.1".
 
 ## Idea en cuatro líneas
 
@@ -22,6 +22,8 @@ GACP (_Git Agent Communication Protocol_) es un protocolo abierto de comunicaci�
 | [conformance/git-mechanics.sh](conformance/git-mechanics.sh) | Comprobaciones de la mecánica de Git en las que se apoya el protocolo, contra un repositorio local.                                                              |
 | [conformance/host-checks.sh](conformance/host-checks.sh)     | Comprobaciones contra un remoto real (ramas, _force push_, borrado). Solo toca ramas `gacp/members/zz-check-*`.                                                  |
 | [conformance/vectors](conformance/vectors)                   | Mensajes, entradas del registro y solicitudes de ejemplo, válidos e inválidos.                                                                                   |
+| [cmd/gacp](cmd/gacp)                                         | Punto de entrada del cliente `gacp`.                                                                                                                             |
+| [internal](internal)                                         | Implementación del cliente: protocolo y validación (`protocol`) e interfaz de línea de comandos (`cli`).                                                         |
 
 ## Ejecutar las comprobaciones de Git
 
@@ -32,6 +34,26 @@ bash conformance/git-mechanics.sh
 ```
 
 Última ejecución: 30 comprobaciones superadas con Git 2.52.0 en Windows.
+
+## Compilar y probar el cliente
+
+Requiere Go 1.27 o posterior. Las pruebas validan, entre otras cosas, todos los vectores de `conformance/vectors` con los esquemas de `spec/`, que se incrustan en el binario.
+
+```bash
+go test ./...
+go build ./cmd/gacp
+```
+
+Todos los comandos escriben los datos en la salida estándar y los diagnósticos en la salida de error. Con `--json`, ambos se escriben en JSON. Los errores en JSON tienen la forma `{"error": {"code", "exit_code", "message", "run", "retryable"}}`, donde `run` indica el comando que ayuda a resolverlo.
+
+| Código de salida | Significado                               | Errores del protocolo (sección 12)                                 |
+| :--------------- | :---------------------------------------- | :----------------------------------------------------------------- |
+| 0                | Éxito                                     |                                                                    |
+| 1                | Fallo en tiempo de ejecución o del remoto | `E_REMOTE_UNAVAILABLE`, `E_UNSUPPORTED_VERSION`, `E_DISCONTINUITY` |
+| 2                | Uso incorrecto o entrada inválida         | `E_INVALID_MESSAGE`, `E_TOO_LARGE`, y `E_USAGE` del propio cliente |
+| 3                | Permiso denegado                          | `E_PUBLISH_DENIED`                                                 |
+| 4                | Recurso no encontrado                     |                                                                    |
+| 5                | Conflicto o precondición no cumplida      | `E_REJECTED_NON_FF`, `E_UNREGISTERED_MEMBER`                       |
 
 ## Cuestiones abiertas
 
