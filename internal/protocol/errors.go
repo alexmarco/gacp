@@ -21,6 +21,11 @@ const (
 	ErrNotConfigured Code = "E_NOT_CONFIGURED"
 	ErrLocked        Code = "E_LOCKED"
 	ErrNotFound      Code = "E_NOT_FOUND"
+	// ErrMemberTaken: the member id is registered, revoked or requested by
+	// another account.
+	ErrMemberTaken Code = "E_MEMBER_TAKEN"
+	// ErrAlreadyConfigured: the state directory belongs to another hub or member.
+	ErrAlreadyConfigured Code = "E_ALREADY_CONFIGURED"
 )
 
 // Error is a protocol error with a code, a human message and, when the caller
