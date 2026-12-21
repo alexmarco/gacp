@@ -120,7 +120,8 @@ func parsePorcelain(out string) map[string]PushResult {
 		summary := fields[2]
 		result := PushResult{Ref: destination, Reason: summary}
 		switch fields[0] {
-		case " ", "*", "=":
+		case " ", "*", "=", "-":
+			// "-" is a deleted ref, such as a resolved join request.
 			result.Status = PushAccepted
 		case "!":
 			if strings.HasPrefix(summary, "[rejected]") &&
@@ -130,7 +131,7 @@ func parsePorcelain(out string) map[string]PushResult {
 				result.Status = PushRejected
 			}
 		default:
-			// "+" (forced) and "-" (deleted) never come from a client push.
+			// "+" (forced) never comes from a client push.
 			result.Status = PushRejected
 		}
 		results[destination] = result
