@@ -116,6 +116,9 @@ func (c *Client) Sync() (SyncResult, error) {
 	if result.Pending, err = c.countPending(); err != nil {
 		return result, err
 	}
+	if message := c.hookWarning(); message != "" {
+		warn(warningHook, "%s", message)
+	}
 	if remote != nil {
 		if err := c.recordObservation(remote, offline == nil); err != nil {
 			return result, err
