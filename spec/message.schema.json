@@ -8,14 +8,15 @@
     "protocol": { "const": "gacp" },
     "version": { "const": "0.1" },
     "id": { "$ref": "#/$defs/uuidv7" },
-    "from": { "$ref": "#/$defs/instanceId" },
+    "from": { "$ref": "#/$defs/memberId" },
+    "agent": { "type": "string", "minLength": 1, "maxLength": 64 },
     "to": {
       "type": "array",
       "minItems": 1,
       "maxItems": 32,
       "uniqueItems": true,
       "items": {
-        "oneOf": [{ "$ref": "#/$defs/instanceId" }, { "const": "*" }]
+        "oneOf": [{ "$ref": "#/$defs/memberId" }, { "const": "*" }]
       },
       "if": { "contains": { "const": "*" } },
       "then": { "maxItems": 1 }
@@ -76,10 +77,10 @@
     }
   ],
   "$defs": {
-    "instanceId": {
+    "memberId": {
       "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
-      "not": { "pattern": "^gacp-" }
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+      "not": { "pattern": "\\.\\.|\\.$|\\.lock$" }
     },
     "uuidv7": {
       "type": "string",

@@ -1,0 +1,12 @@
+{
+  "protocol": "gacp",
+  "version": "0.1",
+  "kind": "member",
+  "member": "bob",
+  "account": "bob",
+  "status": "revoked",
+  "approved_at": "2026-12-01T09:00:00Z",
+  "approved_by": "maria.admin",
+  "revoked_at": "2026-12-21T11:30:00Z",
+  "revoked_by": "maria.admin"
+}

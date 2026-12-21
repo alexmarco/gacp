@@ -8,8 +8,6 @@
   "created_at": "2026-12-19T09:00:00Z",
   "event": "epoch.opened",
   "data": {
-    "agent": "reviewer",
-    "capabilities": ["code-review", "python"],
     "protocol_versions": ["0.1"],
     "previous_epoch": null
   }

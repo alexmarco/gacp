@@ -3,6 +3,7 @@
   "version": "0.1",
   "id": "01934f2e-7a10-7c3b-8d21-5e4f9a6b1c02",
   "from": "backend-01",
+  "agent": "claude-code",
   "to": ["reviewer"],
   "type": "request",
   "conversation_id": "01934f2e-7a10-7c3b-8d21-5e4f9a6b1c02",
