@@ -127,10 +127,16 @@ func parsePorcelain(out string) map[string]PushResult {
 			// "-" is a deleted ref, such as a resolved join request.
 			result.Status = PushAccepted
 		case "!":
-			if strings.HasPrefix(summary, "[rejected]") &&
-				(strings.Contains(summary, "fetch first") || strings.Contains(summary, "non-fast-forward")) {
+			switch {
+			case strings.HasPrefix(summary, "[rejected]") &&
+				(strings.Contains(summary, "fetch first") || strings.Contains(summary, "non-fast-forward")):
 				result.Status = PushNonFF
-			} else {
+			case strings.HasPrefix(summary, "[remote rejected]") && strings.Contains(summary, "reference already exists"):
+				// Two clients creating the same branch at once: the host, such as
+				// Bitbucket Cloud, answers the loser this way instead of "fetch first".
+				// The remote moved, so the caller reconciles like for a non-fast-forward.
+				result.Status = PushNonFF
+			default:
 				result.Status = PushRejected
 			}
 		default:

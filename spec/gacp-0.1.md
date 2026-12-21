@@ -688,12 +688,13 @@ El script [conformance/host-checks.sh](../conformance/host-checks.sh) comprueba 
 
 Las ejecuciones de esta sección se hicieron antes del cambio al buzón por miembro, con el espacio de nombres anterior, `gacp/agents/`. Las reglas de rama se aplican por patrón, así que el resultado no depende del nombre del espacio.
 
-| Proveedor                                             | Fecha      | H1     | H4          | H5          | H3         |
-| :---------------------------------------------------- | :--------- | :----- | :---------- | :---------- | :--------- |
-| Bitbucket Cloud (SSH), sin restricciones              | 2026-12-19 | Cumple | No aplicado | No aplicado | No probado |
-| Bitbucket Cloud (SSH), con reglas de rama             | 2026-12-20 | Cumple | Cumple      | Cumple      | No probado |
-| Bitbucket Cloud, cuenta personal gratuita, sin reglas | 2026-12-21 | Cumple | No aplicado | No aplicado | No probado |
-| Bitbucket Cloud, cuenta personal gratuita, con reglas | 2026-12-21 | Cumple | Cumple      | Cumple      | No probado |
+| Proveedor                                                | Fecha      | H1     | H4          | H5          | H3         |
+| :------------------------------------------------------- | :--------- | :----- | :---------- | :---------- | :--------- |
+| Bitbucket Cloud (SSH), sin restricciones                 | 2026-12-19 | Cumple | No aplicado | No aplicado | No probado |
+| Bitbucket Cloud (SSH), con reglas de rama                | 2026-12-20 | Cumple | Cumple      | Cumple      | No probado |
+| Bitbucket Cloud, cuenta personal gratuita, sin reglas    | 2026-12-21 | Cumple | No aplicado | No aplicado | No probado |
+| Bitbucket Cloud, cuenta personal gratuita, con reglas    | 2026-12-21 | Cumple | Cumple      | Cumple      | No probado |
+| Bitbucket Cloud (SSH), cliente GACP de extremo a extremo | 2026-12-21 | Cumple | Cumple      | Cumple      | No probado |
 
 Sin restricciones, Bitbucket aceptó el _force push_ y el borrado de un flujo. Las reglas H4 y H5 deben configurarse en el proveedor. El resultado se reprodujo en una cuenta personal del plan gratuito.
 
@@ -710,6 +711,21 @@ Después se probó una regla `push` sobre el mismo patrón con el administrador 
 | Un _token_ de repositorio con escritura actualiza una rama | Rechazado |
 | Un _token_ de repositorio con escritura crea una rama      | Rechazado |
 | Un _token_ de repositorio con escritura borra una rama     | Rechazado |
+
+El 2026-12-21 se ejecutó el cliente contra el repositorio de pruebas de la cuenta personal, por SSH, con la prueba `TestE2EHost` (`internal/hub/e2e_test.go`). El escenario tiene un administrador, el miembro `zz-e2e-alice` con dos clientes (portátil y sobremesa, en dos directorios de estado de la misma máquina) y el miembro `zz-e2e-bob`:
+
+1. Alice da de alta a sus dos clientes con `join`; el administrador aprueba la solicitud, que se borra del servidor, y añade a Bob con `admin add`.
+2. Los dos clientes de Alice escriben sin conexión y publican a la vez. Se reconcilian sin errores.
+3. Bob recibe los siete mensajes, acusa recibo de la petición y responde. Los dos clientes de Alice reciben la respuesta y los acuses.
+4. El portátil rota su época y el sobremesa, desconectado, publica después un lote en la época anterior, que se traslada a la nueva. Bob recibe los cinco mensajes a través del cambio de época.
+5. Bob pierde la conexión, se reinicia y recibe sus mensajes pendientes. El portátil se reinicia con un lote sin publicar y lo publica.
+6. Con las reglas de la sección 16 activas, el _force push_ y el borrado de un buzón de miembro y de `gacp/registry` se rechazan con `[remote rejected] (pre-receive hook declined)` y las ramas no cambian. En una rama fuera de los patrones, las mismas operaciones se aceptan.
+
+Resultado: cada bandeja contiene exactamente los mensajes enviados, sin pérdidas ni duplicados (15 mensajes en la de Bob y 3 en cada una de las de Alice); las sincronizaciones sin novedades entregan 0, y `gacp doctor` no detecta problemas en ningún cliente. La ejecución duró unos 290 s y Bitbucket cortó dos conexiones SSH (`kex_exchange_identification`), que el cliente informa como `E_REMOTE_UNAVAILABLE` y la prueba reintenta.
+
+La prueba creó las reglas `force` y `delete` sobre `gacp/members/zz-e2e-*` y `gacp/registry` mediante la API, y al terminar las eliminó, borró todas las ramas creadas y comprobó que el repositorio y sus restricciones coincidían con los iniciales: solo `main`, en el mismo _commit_, y ninguna restricción.
+
+La primera ejecución encontró un defecto del cliente. Cuando dos clientes crean a la vez la misma rama, Bitbucket responde al perdedor `[remote rejected] (reference already exists)` en lugar de `[rejected] (fetch first)`, y el cliente lo interpretaba como una denegación de permisos (`E_PUBLISH_DENIED`). Ahora lo trata como una carrera que se resuelve con la reconciliación habitual de la sección 7.3.
 
 No se ha probado una excepción para un colaborador que no sea administrador, que es lo que necesitaría H3 por miembro. Tampoco se han verificado Forgejo ni GitHub.
 
@@ -751,7 +767,7 @@ La suite actual verifica la mecánica de Git y los formatos, no un cliente. Las 
 
 ## 18. Cuestiones abiertas
 
-1. Prueba de extremo a extremo: dos miembros, uno de ellos con dos clientes en máquinas diferentes, contra un hub, con desconexión, recuperación y reinicio sin pérdida ni duplicados.
+1. Prueba de extremo a extremo: dos miembros, uno de ellos con dos clientes en máquinas diferentes, contra un hub, con desconexión, recuperación y reinicio sin pérdida ni duplicados. Verificada en Bitbucket Cloud con dos clientes en la misma máquina (sección 16.1); falta repetirla con máquinas distintas y en otros proveedores.
 2. Verificar H1, H4, H5 y H6 en GitHub y en Forgejo. En Bitbucket Cloud están verificados (sección 16.1). Para H3 (opcional), falta probar una excepción de un colaborador que no sea administrador.
 3. Validar los límites de la sección 5.6 y los umbrales de rotación y retención con tráfico real.
 4. Firmas de _commit_ verificadas contra claves publicadas en el registro (nivel L2).
