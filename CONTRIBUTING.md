@@ -35,11 +35,32 @@ Las correcciones urgentes salen de `main` en una rama `hotfix/<descripción-cort
 
 El repositorio no permite _rebase merge_ y no borra ramas automáticamente al fusionar, para que una promoción no borre `develop`.
 
+## Publicar una versión
+
+Las versiones se publican desde `main` con una etiqueta [SemVer](https://semver.org/lang/es/) `vX.Y.Z`. Una versión anterior a `1.0.0`, o con sufijo como `v1.0.0-rc.1`, se publica como _pre-release_.
+
+1. Promociona `develop` a `main` y espera a que el CI de `main` termine en verde.
+2. Etiqueta el último _commit_ de `main` y sube la etiqueta:
+
+   ```bash
+   git switch main && git pull --ff-only origin main
+   git tag -a v0.1.0 -m "v0.1.0"
+   git push origin v0.1.0
+   ```
+
+3. El flujo `release.yml` comprueba la etiqueta y que esté en `main`, ejecuta las pruebas, compila el cliente para Linux, macOS y Windows (`amd64` y `arm64`), comprueba los archivos y publica la _release_ con las notas generadas y el fichero `SHA256SUMS`.
+4. Comprueba la _release_: descarga un archivo y el fichero de sumas con `gh release download v0.1.0 -R alexmarco/gacp`, verifica con `sha256sum -c SHA256SUMS --ignore-missing` y ejecuta `gacp version`.
+
+Los archivos se construyen con `scripts/package-release.sh <versión> <directorio>`, que también sirve para probarlos en local. La versión no lleva la `v` inicial.
+
+Una versión ya publicada no se reutiliza ni se mueve su etiqueta: si tiene un error, se publica la siguiente. Si el flujo falla antes de crear la _release_, se puede borrar la etiqueta del remoto y volver a subirla cuando se corrija la causa.
+
 ## Excepciones a la política estándar
 
 Estas diferencias con la política estándar de repositorios son deliberadas. Cuando el repositorio adopte el estándar, se elimina la fila.
 
-| Tema                             | En este repositorio                                 | Motivo                                                                                        | Acordado   |
-| :------------------------------- | :-------------------------------------------------- | :-------------------------------------------------------------------------------------------- | :--------- |
-| Protección de `main` y `develop` | Sin protección en GitHub. Se respeta por convención | GitHub no ofrece protección de ramas ni _rulesets_ en repositorios privados del plan gratuito | 2026-12-21 |
-| CI, Release Please y Dependabot  | Aún no configurados                                 | No existe código todavía. Se plantearán con la primera versión del cliente                    | 2026-12-21 |
+| Tema                             | En este repositorio                                                     | Motivo                                                                                                                                               | Acordado   |
+| :------------------------------- | :---------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------- | :--------- |
+| Protección de `main` y `develop` | Sin protección en GitHub. Se respeta por convención                     | GitHub no ofrece protección de ramas ni _rulesets_ en repositorios privados del plan gratuito                                                        | 2026-12-21 |
+| Release Please                   | No se usa. Las versiones se publican con una etiqueta y notas generadas | Una sola persona y pocas versiones: evita el _pull request_ de versión y el de resincronización. Se reconsidera si las versiones se hacen frecuentes | 2026-12-21 |
+| Dependabot                       | Aún no configurado                                                      | Se plantea aparte de la primera versión                                                                                                              | 2026-12-21 |
