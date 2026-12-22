@@ -18,6 +18,8 @@ El proyecto sigue GitFlow. `main` contiene las versiones publicadas y `develop` 
 4. Mantén cada _pull request_ centrado en un cambio y añade o actualiza las pruebas cuando cambie el comportamiento.
 5. No hagas _commits_ directos en `main` ni en `develop`, y nunca reescribas su historial.
 
+GitHub exige un _pull request_ y los controles `pull-request-title`, `quality`, `test-windows` y `package` en ambas ramas, también a los administradores. En `develop` exige además historial lineal y que la rama del _pull request_ esté al día. En `main` se conservan los _merge commits_ de promoción. Las dos ramas están protegidas contra borrado y _force push_.
+
 No incluyas credenciales, _tokens_, ficheros `.env` ni datos personales.
 
 Los títulos de _pull request_, los mensajes de _commit_, el código y sus comentarios se escriben en inglés. La documentación funcional, como la especificación y este documento, se escribe en español.
@@ -48,8 +50,8 @@ Las versiones se publican desde `main` con una etiqueta [SemVer](https://semver.
    git push origin vX.Y.Z
    ```
 
-3. El flujo `release.yml` comprueba la etiqueta y que esté en `main`, ejecuta las pruebas, compila el cliente para Linux, macOS y Windows (`amd64` y `arm64`), comprueba los archivos (las sumas, el permiso de ejecución y que ningún binario salga de un árbol de trabajo modificado) y publica la _release_ con las notas generadas y el fichero `SHA256SUMS`.
-4. Comprueba la _release_: descarga un archivo y el fichero de sumas con `gh release download vX.Y.Z -R alexmarco/gacp`, verifica con `sha256sum -c SHA256SUMS --ignore-missing` y ejecuta `gacp version`, que debe informar de la versión y no llevar `+modified`. Indica siempre la etiqueta: mientras todas las versiones sean _pre-release_, `gh release download` sin ella no encuentra ninguna.
+3. El flujo `release.yml` comprueba la etiqueta y que esté en `main`, ejecuta las pruebas, compila el cliente para Linux, macOS y Windows (`amd64` y `arm64`), comprueba los archivos (las sumas, el permiso de ejecución y que ningún binario salga de un árbol de trabajo modificado) y publica la _release_ con las notas generadas, `SHA256SUMS` e `install.sh`. La comprobación de la versión en Linux ejecuta el instalador con los paquetes locales.
+4. Comprueba la _release_ ejecutando `GACP_INSTALL_DIR="$(mktemp -d)" bash scripts/install.sh vX.Y.Z`. El instalador comprueba la suma del paquete y muestra la versión instalada, que debe coincidir con la etiqueta y mostrar un _commit_ sin `+modified`.
 
 Los archivos se construyen con `scripts/package-release.sh <versión> <directorio>`, que también sirve para probarlos en local. La versión no lleva la `v` inicial.
 
@@ -61,6 +63,5 @@ Estas diferencias con la política estándar de repositorios son deliberadas. Cu
 
 | Tema                             | En este repositorio                                                     | Motivo                                                                                                                                               | Acordado   |
 | :------------------------------- | :---------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------- | :--------- |
-| Protección de `main` y `develop` | Sin protección en GitHub. Se respeta por convención                     | GitHub no ofrece protección de ramas ni _rulesets_ en repositorios privados del plan gratuito                                                        | 2026-12-21 |
 | Release Please                   | No se usa. Las versiones se publican con una etiqueta y notas generadas | Una sola persona y pocas versiones: evita el _pull request_ de versión y el de resincronización. Se reconsidera si las versiones se hacen frecuentes | 2026-12-21 |
 | Dependabot                       | Aún no configurado                                                      | Se plantea aparte de la primera versión                                                                                                              | 2026-12-21 |

@@ -32,7 +32,7 @@ Las palabras DEBE, NO DEBE, DEBERÍA y PUEDE se interpretan como en la RFC 2119.
 | Miembro           | Persona con cuenta propia en el proveedor Git, dada de alta en el hub. Es la única identidad del protocolo.                                                                                     |
 | Administrador     | Miembro con permiso para escribir en el registro y para configurar las reglas del proveedor.                                                                                                    |
 | Agente            | Programa que opera en nombre de un miembro, como Claude Code o Codex. No es una identidad del protocolo: como mucho firma sus mensajes con el campo informativo `agent`.                        |
-| Cliente           | Instalación de `gacp` en una máquina, usada por uno o varios agentes de un miembro. Mantiene la copia local del buzón y el estado de lectura.                                                   |
+| Cliente           | Instalación de `gacp` en una máquina, usada por un miembro o por sus agentes. Mantiene la copia local del buzón y el estado de lectura.                                                          |
 | Registro          | Rama `gacp/registry` con los miembros dados de alta.                                                                                                                                            |
 | Solicitud de alta | Rama `gacp/requests/<miembro>` con la que una persona pide el alta.                                                                                                                             |
 | Flujo o buzón     | Secuencia de mensajes publicados por un miembro: su buzón de salida. En Git, una rama por época.                                                                                                |
@@ -221,15 +221,22 @@ Cualquier otra rama bajo `gacp/` es inesperada, y `gacp doctor` la informa.
 Los diagramas de esta especificación son informativos: si difieren del texto, prevalece el texto. Las ramas del hub, vistas como un árbol:
 
 ```mermaid
+---
+config:
+  treeView:
+    rowIndent: 16
+---
 treeView-beta
+    accTitle: Ramas del hub GACP
+    accDescr: Bajo refs/heads/gacp hay tres tipos de ramas. members contiene una rama por miembro y época, registry es una sola rama y requests contiene una rama por solicitud de alta.
     "refs/heads/gacp/"
         "members/"
-            "#lt;miembro#gt;/"
-                "e000001"
-                "e000002"
-        "registry"
+            "ana/"
+                "e000001" ## Primera época de Ana
+                "e000002" ## Segunda época de Ana
+        "registry" ## Registro de miembros
         "requests/"
-            "#lt;miembro#gt;"
+            "bob" ## Solicitud de alta de Bob
 ```
 
 ### 6.2. Commits
@@ -253,15 +260,24 @@ commit 1  →  messages/<id-1>.json, messages/<id-2>.json, messages/<id-3>.json
 La rama apunta al último _commit_ y cada _commit_ tiene como padre el anterior. Los ficheros de cada lote están en `messages/`. El primero de la época es la raíz, que contiene solo la cabecera (6.4):
 
 ```mermaid
-flowchart LR
-    accTitle: Un flujo como cadena de commits delta
-    accDescr: La rama del flujo apunta al commit 3. Cada commit tiene como padre el anterior, hasta la raíz de la época, que contiene solo la cabecera epoch.opened. Cada commit contiene en messages/ solo los ficheros de su lote.
+---
+config:
+  theme: neutral
+  flowchart:
+    padding: 8
+    rankSpacing: 26
+---
+flowchart TB
+    accTitle: Historial de una época
+    accDescr: La rama de Ana apunta al commit 3. Cada commit enlaza con su padre y guarda únicamente su propio lote dentro de messages/. La raíz no tiene padre y contiene solo la cabecera epoch.opened.
 
-    rama["gacp/members/ana/e000001"] --> c3
-    c3["commit 3<br/>#lt;id-5#gt;.json<br/>#lt;id-6#gt;.json"] -- "padre" --> c2
-    c2["commit 2<br/>#lt;id-4#gt;.json"] -- "padre" --> c1
-    c1["commit 1<br/>#lt;id-1#gt;.json<br/>#lt;id-2#gt;.json<br/>#lt;id-3#gt;.json"] -- "padre" --> raiz
-    raiz["raíz de la época<br/>cabecera epoch.opened"]
+    ref["gacp/members/ana/e000001"] --> commit3["Commit 3 · 2 mensajes"]
+    commit3 -->|padre| commit2["Commit 2 · 1 mensaje"]
+    commit2 -->|padre| commit1["Commit 1 · 3 mensajes"]
+    commit1 -->|padre| root["Raíz · epoch.opened"]
+
+    classDef emphasis fill:#eaf1f8,stroke:#4b6785,color:#172638
+    class commit3 emphasis
 ```
 
 Consecuencias, comprobadas en la suite de conformidad (C01, C03 y C06):
@@ -273,11 +289,18 @@ Consecuencias, comprobadas en la suite de conformidad (C01, C03 y C06):
 Por ejemplo, el árbol del _commit_ 3 de arriba, que es la cabeza, contiene solo su lote:
 
 ```mermaid
+---
+config:
+  treeView:
+    showIcons: true
+    rowIndent: 16
+---
 treeView-beta
-    "árbol del commit 3"
-        "messages/"
-            "#lt;id-5#gt;.json"
-            "#lt;id-6#gt;.json"
+    accTitle: Árbol del commit 3
+    accDescr: El árbol del commit 3 contiene un solo directorio, messages/, con los dos ficheros JSON de su lote.
+    "messages/"
+        "#lt;id-5#gt;.json"
+        "#lt;id-6#gt;.json"
 ```
 
 Un lector DEBE leer los mensajes de un _commit_ listando su directorio `messages/` y NO DEBE depender de la diferencia con el padre. Cualquier otra ruta del árbol se ignora.
@@ -320,6 +343,34 @@ Como varios clientes de un mismo miembro pueden publicar a la vez, se aplican do
 
 - Antes de publicar en una época, el cliente comprueba con `ls-remote` si ya tiene sucesora. Si la tiene, reubica sus lotes pendientes en la sucesora.
 - Aun así, otro cliente puede publicar en la época anterior justo después de la rotación (C10e). Por eso el lector lee cada época hasta su cabeza real, no solo hasta `previous_epoch.tip`, y después continúa en la sucesora (C10f). La deduplicación evita repeticiones.
+
+```mermaid
+---
+config:
+  theme: neutral
+  sequence:
+    mirrorActors: false
+    width: 112
+    height: 44
+    actorMargin: 38
+    messageMargin: 28
+    diagramMarginX: 16
+---
+sequenceDiagram
+    accTitle: Rotación con una publicación concurrente
+    accDescr: Al rotar, e000001 apunta al commit B. La cabecera de e000002 guarda B como previous_epoch.tip. Otro cliente del mismo miembro publica C en la época anterior. El lector lee e000001 hasta C y luego continúa en e000002.
+
+    participant clients as Clientes de Ana
+    participant hub as Hub Git
+    participant reader as Lector
+
+    Note over hub: e000001 apunta al commit B
+    clients->>hub: Abre e000002<br/>previous_epoch.tip = B
+    clients->>hub: El otro cliente publica C<br/>en e000001
+    reader->>hub: Sincroniza
+    hub-->>reader: Referencias y commits
+    Note over reader: Lee e000001 hasta C<br/>y continúa en e000002
+```
 
 ### 6.6. Registro
 
@@ -443,26 +494,32 @@ Resultado del _push_:
 El conjunto, con la reconciliación de 7.3:
 
 ```mermaid
-flowchart TD
+---
+config:
+  theme: neutral
+  flowchart:
+    nodeSpacing: 24
+    padding: 8
+    rankSpacing: 36
+---
+flowchart TB
     accTitle: Publicación de mensajes
-    accDescr: El cliente valida los mensajes, construye el lote y actualiza la rama local, con lo que el mensaje ya es durable. Después hace push sin forzar. Si se acepta, termina. Si falla la red, reintenta. Si se rechaza por no ser fast-forward, reconcilia y vuelve a hacer push. Si se rechaza por permisos o por un hook, falla con E_PUBLISH_DENIED.
+    accDescr: Un lote válido se conserva en la rama local antes de intentar un push sin forzar. Si falla la red, el cliente reintenta con espera. Ante un rechazo no fast-forward, reconcilia los lotes locales sobre la cabeza remota y reintenta. Ante un rechazo por permisos o por un hook, devuelve E_PUBLISH_DENIED y conserva el lote local.
 
-    validar["Validar cada mensaje<br/>contra el esquema y los límites"]
-    validar -- "inválido" --> invalido["E_INVALID_MESSAGE o E_TOO_LARGE<br/>no se publica nada"]
-    validar -- "válido" --> construir["Asignar id y created_at<br/>Construir el lote y actualizar la rama local"]
-    construir --> durable["El mensaje es durable<br/>El cliente devuelve el id"]
-    durable --> push["git push origin ref:ref<br/>sin forzar"]
-    push -- "aceptado o up-to-date" --> fin["Terminado"]
-    push -- "fallo de red" --> espera["Reintentar con espera creciente"]
-    espera --> push
-    push -- "permisos o hook" --> denegado["E_PUBLISH_DENIED<br/>los mensajes siguen en el flujo local"]
-    push -- "no fast-forward" --> fetch
+    validate("¿Lote válido?")
+    validate -->|"Sí"| saved["Guardar el lote<br/>en la rama local"]
+    validate -->|"No"| invalid["E_INVALID_MESSAGE<br/>o E_TOO_LARGE"]
+    saved --> push["Intentar push sin forzar"]
 
-    subgraph reconciliacion["Reconciliación (7.3)"]
-        fetch["fetch de la cabeza remota"] --> rehacer["Rehacer los commits locales sobre ella<br/>sin la raíz propia ni los mensajes ya presentes"]
-        rehacer --> actualizar["Actualizar la rama local"]
-    end
-    actualizar --> push
+    push -->|"Aceptado o al día"| done["Publicado"]
+    push -->|"Fallo de red"| retry["Esperar"]
+    push -->|"No fast-forward"| reconcile["Descargar y reconciliar<br/>los lotes locales"]
+    push -->|"Permisos o hook"| denied["E_PUBLISH_DENIED"]
+    retry -.-> push
+    reconcile -.-> push
+
+    classDef emphasis fill:#eaf1f8,stroke:#4b6785,color:#172638
+    class saved emphasis
 ```
 
 ### 7.3. Reconciliación
@@ -539,21 +596,34 @@ El cursor DEBE conservarse fuera del repositorio hub.
 El conjunto de 8.1 a 8.3:
 
 ```mermaid
-flowchart TD
+---
+config:
+  theme: neutral
+  flowchart:
+    nodeSpacing: 24
+    padding: 8
+    rankSpacing: 32
+---
+flowchart TB
     accTitle: Sincronización de mensajes
-    accDescr: El cliente lista las ramas del hub y las compara con sus cursores y con el registro. Si no hay diferencias, no hay novedades. Si las hay, descarga sin borrar, lee el registro y, para cada flujo cuyo miembro está registrado, lee los commits nuevos y valida cada mensaje. Los que pasan se guardan en la bandeja y después se actualiza el cursor. Los que no, se descartan y se registran.
+    accDescr: El cliente compara las ramas remotas con los cursores y el registro. Si hay cambios, descarga sin borrar y lee el registro. Los flujos de miembros sin alta se omiten sin avanzar el cursor. En los demás se lee desde el cursor, o desde la raíz si falta o hay discontinuidad, y se respetan los límites de la baja. Se registran los mensajes inválidos y se omiten las cabeceras, los mensajes ajenos y los duplicados. Los entregables se guardan antes de actualizar el cursor.
 
-    ls["git ls-remote 'refs/heads/gacp/*'"] --> comparar{"¿Difiere de los cursores<br/>o del registro?"}
-    comparar -- "no" --> nada["Sin novedades"]
-    comparar -- "sí" --> fetch["git fetch<br/>sin --prune"]
-    fetch --> registro["Leer el registro<br/>antes que los flujos"]
-    registro --> miembro{"¿El miembro del flujo<br/>está registrado?"}
-    miembro -- "no" --> ignorar["Ignorar el flujo completo<br/>sin crear su cursor<br/>E_UNREGISTERED_MEMBER"]
-    miembro -- "sí" --> leer["Leer los commits nuevos<br/>desde el cursor, o desde la raíz<br/>si no hay cursor o hay discontinuidad"]
-    leer --> validar{"Validar cada mensaje:<br/>ruta e id, tamaño, esquema y versión,<br/>from, destinatario y no visto"}
-    validar -- "pasa" --> bandeja["Guardar en la bandeja local"]
-    bandeja --> cursor["Actualizar el cursor"]
-    validar -- "no pasa" --> cuarentena["Descartar y registrar<br/>la lectura continúa"]
+    changed("¿Hay cambios<br/>en el hub?")
+    changed -->|"Sí"| fetch["Descargar y<br/>leer el registro"]
+    changed -->|"No"| unchanged["Sin novedades"]
+    fetch --> registered("¿Miembro registrado?")
+    registered -->|"Sí"| read["Leer desde el<br/>cursor o la raíz"]
+    registered -->|"No"| skipped["Omitir flujo y<br/>conservar cursor"]
+    read --> filter["Filtrar cada lote"]
+    filter -->|"Para mí y nuevos"| inbox["Guardar en<br/>la bandeja"]
+    filter -->|"Inválidos"| invalid["Avisar y omitir"]
+    filter -->|"Cabeceras, ajenos<br/>o duplicados"| omit["Omitir"]
+    inbox --> cursor["Avanzar el cursor<br/>al terminar el lote"]
+    invalid --> cursor
+    omit --> cursor
+
+    classDef emphasis fill:#eaf1f8,stroke:#4b6785,color:#172638
+    class inbox emphasis
 ```
 
 ## 9. Semántica de entrega
@@ -575,36 +645,54 @@ flowchart TD
 Una confirmación entre dos miembros, con el orden de los estados:
 
 ```mermaid
+---
+config:
+  theme: neutral
+  sequence:
+    mirrorActors: false
+    width: 112
+    height: 44
+    actorMargin: 38
+    messageMargin: 28
+    diagramMarginX: 16
+---
 sequenceDiagram
     accTitle: Confirmaciones de un mensaje
-    accDescr: Ana publica un mensaje con requires_ack en su flujo. Bob lo recibe al sincronizar, guarda su estado en la bandeja y publica en su flujo una confirmación received dirigida a Ana. Puede publicar después accepted y processed. Ana las recibe al sincronizar.
+    accDescr: Ana publica en su flujo un mensaje que pide confirmación. Bob lo descarga al sincronizar, lo guarda en su bandeja y publica received en su propio flujo, dirigido a Ana y enlazado con el mensaje original. Al gestionarlo puede publicar accepted y, al terminar, processed. Ana lee las confirmaciones al sincronizar.
 
     participant ana as Ana
-    participant hub as Hub
+    participant hub as Hub Git
     participant bob as Bob
 
-    ana->>hub: mensaje con requires_ack true
-    hub-->>bob: sync
-    Note over bob: guarda el estado en la bandeja<br/>antes de publicar la confirmación
-    bob->>hub: ack received (reply_to = id, to = ana)
-    opt si acepta gestionarlo
-        bob->>hub: ack accepted
+    ana->>hub: Publica en su buzón<br/>requires_ack = true
+    bob->>hub: Sincroniza
+    hub-->>bob: Mensaje de Ana
+    Note over bob: Guarda el mensaje<br/>y su estado en la bandeja
+    bob->>hub: Publica ack received en su buzón<br/>reply_to = id original, to = ana
+    opt Aceptación opcional
+        bob->>hub: Publica accepted
     end
-    opt al completar el procesamiento
-        bob->>hub: ack processed
+    opt Al completar el procesamiento
+        bob->>hub: Publica processed
     end
-    hub-->>ana: sync
+    ana->>hub: Sincroniza
+    hub-->>ana: Confirmaciones de Bob
 ```
 
 ```mermaid
+---
+config:
+  theme: neutral
+---
 stateDiagram-v2
     accTitle: Estados de una confirmación
-    accDescr: Los estados, en orden, son received, accepted y processed.
+    accDescr: Un mensaje guardado queda en received. Puede pasar a accepted antes de procesarse o pasar directamente a processed. El estado solo avanza.
 
+    direction LR
     [*] --> received
     received --> accepted
     accepted --> processed
-    processed --> [*]
+    received --> processed: Sin aceptación explícita
 ```
 
 ## 10. Recuperación tras fallos
@@ -668,27 +756,38 @@ Los errores anteriores son del cliente. Un mensaje de tipo `error` es independie
 6. El miembro ejecuta `gacp doctor`, que confirma el acceso, el registro y el _hook_. Su primera publicación abre la época `e000001` (6.4).
 
 ```mermaid
+---
+config:
+  theme: neutral
+  sequence:
+    mirrorActors: false
+    width: 112
+    height: 44
+    actorMargin: 38
+    messageMargin: 28
+    diagramMarginX: 16
+---
 sequenceDiagram
     accTitle: Alta de un miembro
-    accDescr: La persona ejecuta gacp join, que publica su solicitud en el hub. El administrador la ve, comprueba la identidad y la aprueba, con lo que se escribe la entrada del registro y se borra la solicitud, o la rechaza y solo se borra. Opcionalmente crea la regla del proveedor. La persona ejecuta gacp doctor y su primera publicación abre la época e000001.
+    accDescr: La persona solicita el alta con gacp join, que instala el hook. El administrador consulta la solicitud y verifica la identidad. Si aprueba, activa al miembro en el registro y borra la solicitud. Puede añadir protección de rama en el proveedor. Tras el diagnóstico, la primera publicación abre e000001. Si rechaza el alta, solo borra la solicitud.
 
-    participant persona as Persona
-    participant hub as Hub
+    participant applicant as Solicitante
+    participant hub as Hub Git
     participant admin as Administrador
 
-    persona->>hub: gacp join: publica gacp/requests/#lt;miembro#gt; e instala el hook
-    admin->>hub: gacp admin requests o gacp status: ve la solicitud
-    Note over admin: comprueba que la persona es quien dice ser<br/>y que account es su cuenta
-    alt aprueba
-        admin->>hub: gacp admin approve: escribe members/#lt;miembro#gt;.json<br/>en gacp/registry y borra la solicitud
-        opt nivel L1
-            admin->>hub: crea la regla del proveedor sobre gacp/members/#lt;miembro#gt;/*
+    applicant->>hub: gacp join<br/>Publica la solicitud
+    admin->>hub: gacp admin requests<br/>Consulta la solicitud
+    Note over admin: Verifica identidad<br/>y cuenta
+    alt Alta aprobada
+        admin->>hub: gacp admin approve<br/>Activa al miembro<br/>y borra la solicitud
+        opt Nivel L1
+            Note over admin: Protege el buzón<br/>en el proveedor Git
         end
-    else rechaza
-        admin->>hub: gacp admin reject: borra la solicitud
+        applicant->>hub: gacp doctor<br/>Comprueba el alta y el acceso
+        applicant->>hub: Primera publicación<br/>Abre e000001
+    else Alta rechazada
+        admin->>hub: gacp admin reject<br/>Borra la solicitud
     end
-    persona->>hub: gacp doctor: confirma acceso, registro y hook
-    persona->>hub: primera publicación: abre la época e000001
 ```
 
 Un miembro que añade otro agente o una máquina nueva no necesita otra alta: instala el cliente, que reconstruye su estado desde el hub, y publica en el mismo buzón.

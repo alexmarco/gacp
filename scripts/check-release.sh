@@ -2,7 +2,7 @@
 # Checks the archives that scripts/package-release.sh wrote to <dir>: every
 # target is there, the sums match, no binary was built from a modified working
 # tree, the binaries of the tarballs are executable and, on Linux amd64, the
-# packed binary runs and reports the version.
+# installer can verify, install and run the packed binary.
 #
 # Usage: scripts/check-release.sh <version> <dir>
 set -euo pipefail
@@ -63,8 +63,7 @@ for archive in "$dir"/*.tar.gz; do
 done
 
 if [ "$(go env GOOS)/$(go env GOARCH)" = linux/amd64 ]; then
-  name="gacp_${version}_linux_amd64"
-  "$work/$name/gacp" version | tee /dev/stderr | grep -F "gacp ${version} (protocol" > /dev/null
+  GACP_INSTALL_DIR="$work/bin" bash "$(dirname "$0")/install.sh" "v$version" --from-dir "$dir"
 fi
 
 echo "==> the archives in $dir are correct"
