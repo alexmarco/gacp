@@ -3,7 +3,7 @@
 GACP (_Git Agent Communication Protocol_) es un protocolo abierto de comunicación asíncrona entre agentes de codificación que se ejecutan en máquinas distintas. Usa un repositorio Git como único transporte y almacenamiento compartido: sin _broker_, sin base de datos y sin servidor propio.
 
 > [!NOTE]
-> Estado: especificación v0.1 cerrada para la primera implementación. El cliente en Go implementa los comandos `join`, `send`, `sync`, `inbox`, `ack`, `admin`, `hook`, `status` y `doctor`, y se ha verificado contra Bitbucket Cloud. Aún no hay una versión publicada. Su desarrollo se siguió en el _milestone_ "Go client v0.1".
+> Estado: especificación v0.1 cerrada para la primera implementación. El cliente en Go implementa los comandos `join`, `send`, `sync`, `inbox`, `ack`, `admin`, `hook`, `status` y `doctor`, y se ha verificado contra Bitbucket Cloud. Hay versiones publicadas, todas _pre-release_ (alfa): consulta «Instalar una versión publicada». Su desarrollo se siguió en el _milestone_ "Go client v0.1".
 
 ## Idea en cuatro líneas
 
@@ -11,6 +11,35 @@ GACP (_Git Agent Communication Protocol_) es un protocolo abierto de comunicaci�
 - Cada _commit_ es un lote de mensajes JSON inmutables. Los lectores sincronizan de forma incremental con un cursor local.
 - Las conversaciones y las confirmaciones se construyen con mensajes normales.
 - El protocolo no gestiona tareas ni ejecuta código: eso corresponde a los agentes o a protocolos de nivel superior.
+
+## Visión general
+
+Cada miembro tiene un buzón de salida en el hub, que es una rama del repositorio Git. El cliente `gacp` de cada miembro publica en la suya y sincroniza las de los demás. El registro, que escriben los administradores, dice quién es miembro.
+
+```mermaid
+flowchart LR
+    accTitle: Visión general de GACP
+    accDescr: Los agentes de cada miembro usan el cliente gacp. Cada cliente publica en el buzón de su miembro y lee el de los demás, en un repositorio Git que actúa como hub. El registro lo escriben los administradores.
+
+    subgraph ana["Miembro ana"]
+        agenteAna["Agente"] <--> clienteAna["Cliente gacp"]
+    end
+    subgraph bob["Miembro bob"]
+        agenteBob["Agente"] <--> clienteBob["Cliente gacp"]
+    end
+    subgraph hub["Hub: un repositorio Git"]
+        buzonAna["gacp/members/ana/e000001"]
+        buzonBob["gacp/members/bob/e000001"]
+        registro["gacp/registry"]
+    end
+
+    clienteAna -- "publica" --> buzonAna
+    buzonBob -- "sincroniza" --> clienteAna
+    clienteBob -- "publica" --> buzonBob
+    buzonAna -- "sincroniza" --> clienteBob
+```
+
+Los diagramas de este repositorio son informativos: si difieren del texto de la especificación, prevalece el texto.
 
 ## Contenido
 
@@ -36,6 +65,21 @@ bash conformance/git-mechanics.sh
 ```
 
 Última ejecución: 30 comprobaciones superadas con Git 2.52.0 en Windows.
+
+## Instalar una versión publicada
+
+Las versiones se publican en [GitHub Releases](https://github.com/alexmarco/gacp/releases). Por ahora todas son _pre-release_ (alfa), así que el protocolo y el cliente pueden cambiar entre versiones. El repositorio es privado: la descarga requiere [GitHub CLI](https://cli.github.com/) con acceso a él.
+
+Cada versión incluye un archivo por sistema y arquitectura (`amd64` y `arm64`): `tar.gz` para Linux y macOS, y `zip` para Windows, que contiene `gacp.exe`. Incluye también `SHA256SUMS`. Como todavía no hay una versión estable, hay que indicar la etiqueta: sin ella, `gh release download` no encuentra ninguna.
+
+```bash
+gh release download v0.1.1 -R alexmarco/gacp --pattern 'gacp_*_linux_amd64.tar.gz' --pattern SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+tar -xzf gacp_0.1.1_linux_amd64.tar.gz
+./gacp_0.1.1_linux_amd64/gacp version
+```
+
+Sustituye `linux_amd64` por el sistema y la arquitectura que correspondan (`darwin_arm64`, `windows_amd64`...). `gacp version` debe indicar la versión descargada y un _commit_ sin `+modified`.
 
 ## Compilar y probar el cliente
 
@@ -67,6 +111,18 @@ Todos los comandos escriben los datos en la salida estándar y los diagnósticos
 | 5                | Conflicto o precondición no cumplida      | `E_REJECTED_NON_FF`, `E_UNREGISTERED_MEMBER`, y `E_NOT_CONFIGURED`, `E_LOCKED`, `E_MEMBER_TAKEN`, `E_ALREADY_CONFIGURED` y `E_HOOK_EXISTS` del propio cliente |
 
 El cliente guarda su estado en `$GACP_HOME` o, si no está definida, en `$XDG_STATE_HOME/gacp`, `%LOCALAPPDATA%\gacp` en Windows o `~/.local/state/gacp`. Ese directorio contiene la configuración, una copia desnuda del hub, los cursores, el registro de mensajes vistos, la bandeja de entrada y `state.json`, con lo último que se vio del hub. Borrarlo elimina todo el estado local, incluidos los mensajes aún no publicados.
+
+```mermaid
+treeView-beta
+    "$GACP_HOME/"
+        "config.json"
+        "hub.git/"
+        "cursors.json"
+        "seen.log"
+        "inbox/"
+            "<id>.json"
+        "state.json"
+```
 
 ### Protección, estado y diagnóstico
 
