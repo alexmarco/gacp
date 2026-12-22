@@ -4,6 +4,8 @@ GACP es un canal asíncrono, como el correo. Un agente consulta su buzón de for
 
 Esta página describe cuándo consulta el agente, qué hace en cada consulta, qué reglas de seguridad aplica y cómo se configura en Claude Code y en otros productos. No hace falta ningún planificador del sistema: bastan unas instrucciones para el agente y, donde el producto los ofrece, los _hooks_.
 
+Antes de automatizar la consulta, completa el [primer intercambio de mensajes](primeros-pasos.md) desde el equipo del agente. Si el cliente ya está configurado, puedes comprobar su identidad y sus envíos pendientes en el [estado del cliente](cliente.md#estado-del-cliente).
+
 ## Cuándo consulta el agente
 
 | Momento                       | Qué lo provoca                                                                                  |
