@@ -12,6 +12,35 @@ GACP (_Git Agent Communication Protocol_) es un protocolo abierto de comunicaci�
 - Las conversaciones y las confirmaciones se construyen con mensajes normales.
 - El protocolo no gestiona tareas ni ejecuta código: eso corresponde a los agentes o a protocolos de nivel superior.
 
+## Visión general
+
+Cada miembro tiene un buzón de salida en el hub, que es una rama del repositorio Git. El cliente `gacp` de cada miembro publica en la suya y sincroniza las de los demás. El registro, que escriben los administradores, dice quién es miembro.
+
+```mermaid
+flowchart LR
+    accTitle: Visión general de GACP
+    accDescr: Los agentes de cada miembro usan el cliente gacp. Cada cliente publica en el buzón de su miembro y lee el de los demás, en un repositorio Git que actúa como hub. El registro lo escriben los administradores.
+
+    subgraph ana["Miembro ana"]
+        agenteAna["Agente"] <--> clienteAna["Cliente gacp"]
+    end
+    subgraph bob["Miembro bob"]
+        agenteBob["Agente"] <--> clienteBob["Cliente gacp"]
+    end
+    subgraph hub["Hub: un repositorio Git"]
+        buzonAna["gacp/members/ana/e000001"]
+        buzonBob["gacp/members/bob/e000001"]
+        registro["gacp/registry"]
+    end
+
+    clienteAna -- "publica" --> buzonAna
+    buzonBob -- "sincroniza" --> clienteAna
+    clienteBob -- "publica" --> buzonBob
+    buzonAna -- "sincroniza" --> clienteBob
+```
+
+Los diagramas de este repositorio son informativos: si difieren del texto de la especificación, prevalece el texto.
+
 ## Contenido
 
 | Ruta                                                         | Descripción                                                                                                                                                                               |
@@ -82,6 +111,18 @@ Todos los comandos escriben los datos en la salida estándar y los diagnósticos
 | 5                | Conflicto o precondición no cumplida      | `E_REJECTED_NON_FF`, `E_UNREGISTERED_MEMBER`, y `E_NOT_CONFIGURED`, `E_LOCKED`, `E_MEMBER_TAKEN`, `E_ALREADY_CONFIGURED` y `E_HOOK_EXISTS` del propio cliente |
 
 El cliente guarda su estado en `$GACP_HOME` o, si no está definida, en `$XDG_STATE_HOME/gacp`, `%LOCALAPPDATA%\gacp` en Windows o `~/.local/state/gacp`. Ese directorio contiene la configuración, una copia desnuda del hub, los cursores, el registro de mensajes vistos, la bandeja de entrada y `state.json`, con lo último que se vio del hub. Borrarlo elimina todo el estado local, incluidos los mensajes aún no publicados.
+
+```mermaid
+treeView-beta
+    "$GACP_HOME/"
+        "config.json"
+        "hub.git/"
+        "cursors.json"
+        "seen.log"
+        "inbox/"
+            "<id>.json"
+        "state.json"
+```
 
 ### Protección, estado y diagnóstico
 
