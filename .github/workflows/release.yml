@@ -53,5 +53,5 @@ jobs:
           if [[ "$TAG" == v0.* || "$TAG" == *-* ]]; then
             flags+=(--prerelease)
           fi
-          gh release create "$TAG" dist/*.tar.gz dist/*.zip dist/SHA256SUMS \
+          gh release create "$TAG" dist/*.tar.gz dist/*.zip dist/SHA256SUMS scripts/install.sh \
             --title "$TAG" --generate-notes --verify-tag "${flags[@]}"
