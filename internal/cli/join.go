@@ -37,7 +37,13 @@ func newJoinCommand(opts *options) *cobra.Command {
 			if member == "" && account == "" {
 				// Running join again on a configured client checks its state.
 				if existing, err := store.Open(home); err == nil {
+					existing.Close()
 					member = existing.Config.Member
+				} else {
+					var stateError *protocol.Error
+					if !errors.As(err, &stateError) || stateError.Code != protocol.ErrNotConfigured {
+						return err
+					}
 				}
 			}
 			if member == "" {

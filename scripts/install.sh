@@ -91,7 +91,7 @@ main() (
 
   local expected checksum
   if ! expected="$(awk -v archive="$archive" '
-      $2 == archive && length($1) == 64 && $1 ~ /^[[:xdigit:]]+$/ {
+      ($2 == archive || $2 == "*" archive) && length($1) == 64 && $1 ~ /^[[:xdigit:]]+$/ {
         digest = tolower($1)
         matches++
       }

@@ -312,19 +312,9 @@ func (d *doctor) checkCursors() error {
 
 // checkInbox covers DR07: the inbox must agree with the seen registry.
 func (d *doctor) checkInbox() error {
-	entries, damaged, err := d.c.Store.ScanInbox()
+	unseen, damaged, err := d.c.Store.InboxProblems()
 	if err != nil {
 		return err
-	}
-	seen, err := d.c.Store.SeenIDs()
-	if err != nil {
-		return err
-	}
-	var unseen []string
-	for _, entry := range entries {
-		if !seen[entry.ID] {
-			unseen = append(unseen, entry.ID)
-		}
 	}
 	if len(unseen) == 0 && len(damaged) == 0 {
 		return nil
@@ -339,34 +329,15 @@ func (d *doctor) checkInbox() error {
 	d.problem("DR07", strings.Join(parts, "; "),
 		"gacp doctor --fix repairs the registry and rebuilds damaged entries from the hub",
 		func() (string, error) {
-			if err := d.c.Store.MarkSeen(unseen...); err != nil {
+			if err := d.c.Store.RepairInbox(unseen, damaged); err != nil {
 				return "", err
 			}
 			if len(damaged) == 0 {
 				return "seen registry repaired", nil
 			}
-			return "damaged entries removed; the next gacp sync delivers them again", d.rebuildInbox(damaged)
+			return "damaged entries removed; the next gacp sync delivers them again", nil
 		})
 	return nil
-}
-
-// rebuildInbox removes damaged inbox entries and arranges for the next sync
-// to read them from the hub again: their ids are forgotten and every cursor is
-// reset. Messages that are intact are not delivered twice (spec 8.3).
-func (d *doctor) rebuildInbox(damaged []string) error {
-	var ids []string
-	for _, name := range damaged {
-		if protocol.ValidMessageID(name) {
-			ids = append(ids, name)
-		}
-		if err := d.c.Store.RemoveInboxEntry(name); err != nil {
-			return err
-		}
-	}
-	if err := d.c.Store.ForgetSeen(ids...); err != nil {
-		return err
-	}
-	return d.c.Store.SaveCursors(map[string]string{})
 }
 
 // hubChecks runs DR08 to DR13 against the copy of the hub just fetched.

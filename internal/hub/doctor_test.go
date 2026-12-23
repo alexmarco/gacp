@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -204,8 +205,13 @@ func TestDR07Inbox(t *testing.T) {
 	second := send(t, alex, protocol.Message{To: []string{"bob"}})
 	syncOK(t, bob)
 
+	db, err := sql.Open("sqlite", filepath.Join(bob.Store.Home, "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
 	// An inbox entry that the seen registry does not know.
-	if err := bob.Store.ForgetSeen(first.ID); err != nil {
+	if _, err := db.Exec("DELETE FROM seen WHERE id = ?", first.ID); err != nil {
 		t.Fatal(err)
 	}
 	result := runDoctor(t, bob, false)
@@ -220,7 +226,7 @@ func TestDR07Inbox(t *testing.T) {
 	}
 
 	// A damaged entry is rebuilt from the hub.
-	if err := os.WriteFile(filepath.Join(bob.Store.Home, "inbox", second.ID+".json"), []byte("garbage"), 0o600); err != nil {
+	if _, err := db.Exec("UPDATE inbox SET message = ? WHERE id = ?", []byte("garbage"), second.ID); err != nil {
 		t.Fatal(err)
 	}
 	if got := findings(runDoctor(t, bob, false), "DR07"); len(got) != 1 {

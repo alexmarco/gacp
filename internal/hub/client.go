@@ -14,13 +14,6 @@ import (
 	"github.com/alexmarco/gacp/internal/store"
 )
 
-// Lock timings: operations take seconds, so a lock older than staleLock was
-// left behind by a crashed process.
-const (
-	lockTimeout = 60 * time.Second
-	staleLock   = 10 * time.Minute
-)
-
 const (
 	trackingRoot     = "refs/remotes/gacp/"
 	trackingMembers  = "refs/remotes/gacp/members/"
@@ -31,6 +24,8 @@ const (
 var (
 	testHookAfterLocalCommit func() error
 	testHookBeforeDeliver    func(id string) error
+	testHookBeforeAckCommit  func() error
+	testHookAfterPush        func()
 )
 
 // Client is an open, locked client state directory.
@@ -54,12 +49,13 @@ type Client struct {
 // Open opens and locks the state directory at home. agent is the optional
 // signature added to published messages.
 func Open(home, agent string) (*Client, error) {
-	st, err := store.Open(home)
+	unlock, err := store.Lock(home)
 	if err != nil {
 		return nil, err
 	}
-	unlock, err := st.Lock(lockTimeout, staleLock)
+	st, err := store.Open(home)
 	if err != nil {
+		unlock()
 		return nil, err
 	}
 	return &Client{
@@ -79,7 +75,11 @@ func (c *Client) Close() {
 		_ = c.reader.Close()
 		c.reader = nil
 	}
-	c.unlock()
+	if c.unlock != nil {
+		c.Store.Close()
+		c.unlock()
+		c.unlock = nil
+	}
 }
 
 // Member is the member this client publishes for.

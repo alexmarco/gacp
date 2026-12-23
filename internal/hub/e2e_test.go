@@ -126,7 +126,7 @@ func TestE2EHost(t *testing.T) {
 	phase("onboarding")
 	newHome := func(name string) string { return filepath.Join(t.TempDir(), name) }
 	adminHome := newHome("admin")
-	if _, err := store.Init(adminHome, store.Config{Hub: hubURL, Member: e2eAdmin}); err != nil {
+	if err := store.Init(adminHome, store.Config{Hub: hubURL, Member: e2eAdmin}); err != nil {
 		t.Fatal(err)
 	}
 	admin := openHome(t, adminHome)
@@ -148,7 +148,7 @@ func TestE2EHost(t *testing.T) {
 		t.Fatalf("join of the desktop after the approval: %+v", joined)
 	}
 	retryRemote(t, "adding bob", func() error { _, err := admin.AddMember(e2eBob, e2eBob, ""); return err })
-	if _, err := store.Init(bobHome, store.Config{Hub: hubURL, Member: e2eBob}); err != nil {
+	if err := store.Init(bobHome, store.Config{Hub: hubURL, Member: e2eBob}); err != nil {
 		t.Fatal(err)
 	}
 

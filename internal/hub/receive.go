@@ -188,38 +188,36 @@ func (c *Client) receive(warn func(protocol.Code, string, ...any)) (int, error) 
 			if err != nil {
 				return delivered, err
 			}
+			var entries []store.InboxEntry
 			if accepted {
-				count, err := c.deliverCommit(s, commit, warn)
-				delivered += count
+				entries, err = c.readCommitMessages(s, commit, warn)
 				if err != nil {
 					return delivered, err
 				}
 			}
-			// The cursor only moves once the commit's messages are in the inbox.
-			cursors[s.ref] = commit
-			if err := c.Store.SaveCursors(cursors); err != nil {
+			if err := c.Store.ReceiveBatch(s.ref, commit, entries); err != nil {
 				return delivered, err
 			}
+			delivered += len(entries)
 		}
 	}
 	return delivered, nil
 }
 
-// deliverCommit validates the messages of one commit and stores the ones
+// readCommitMessages validates the messages of one commit and selects the ones
 // addressed to this member in the inbox. Invalid messages are quarantined:
 // reported and skipped without stopping the stream.
-func (c *Client) deliverCommit(s stream, commit string, warn func(protocol.Code, string, ...any)) (int, error) {
+func (c *Client) readCommitMessages(s stream, commit string, warn func(protocol.Code, string, ...any)) ([]store.InboxEntry, error) {
 	objects, err := c.objects()
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	entries, err := objects.ReadTree(commit + ":messages")
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	location := fmt.Sprintf("%s/%s@%s", s.member, s.epoch, shortID(commit))
-	delivered := 0
-	var seen []string
+	var delivered []store.InboxEntry
 	for _, entry := range entries {
 		match := messageFile.FindStringSubmatch(entry.Name)
 		if match == nil || entry.Mode != "100644" {
@@ -228,7 +226,7 @@ func (c *Client) deliverCommit(s stream, commit string, warn func(protocol.Code,
 		}
 		id := match[1]
 		if already, err := c.Store.Seen(id); err != nil {
-			return delivered, err
+			return nil, err
 		} else if already || c.Store.HasInboxEntry(id) {
 			continue
 		}
@@ -238,7 +236,7 @@ func (c *Client) deliverCommit(s stream, commit string, warn func(protocol.Code,
 			continue
 		}
 		if err != nil {
-			return delivered, err
+			return nil, err
 		}
 		message, err := protocol.DecodeMessage(data)
 		if err != nil {
@@ -266,7 +264,7 @@ func (c *Client) deliverCommit(s stream, commit string, warn func(protocol.Code,
 		}
 		if testHookBeforeDeliver != nil {
 			if err := testHookBeforeDeliver(id); err != nil {
-				return delivered, err
+				return nil, err
 			}
 		}
 		inboxEntry := store.InboxEntry{
@@ -286,13 +284,9 @@ func (c *Client) deliverCommit(s stream, commit string, warn func(protocol.Code,
 			// Persisted before the ack is published (spec 9.2).
 			inboxEntry.PendingAck = protocol.AckStatuses[0]
 		}
-		if err := c.Store.SaveInboxEntry(inboxEntry); err != nil {
-			return delivered, err
-		}
-		seen = append(seen, id)
-		delivered++
+		delivered = append(delivered, inboxEntry)
 	}
-	return delivered, c.Store.MarkSeen(seen...)
+	return delivered, nil
 }
 
 func shortID(id string) string {

@@ -175,7 +175,7 @@ func (h *testHub) newClient(member string, config ...func(*store.Config)) *Clien
 		apply(&cfg)
 	}
 	home := filepath.Join(h.t.TempDir(), member)
-	if _, err := store.Init(home, cfg); err != nil {
+	if err := store.Init(home, cfg); err != nil {
 		h.t.Fatal(err)
 	}
 	client, err := Open(home, "test-agent")

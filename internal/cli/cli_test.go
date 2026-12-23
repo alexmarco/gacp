@@ -94,6 +94,7 @@ func TestProtocolErrorsMapToExitCodes(t *testing.T) {
 		protocol.ErrUnregisteredMember: ExitConflict,
 		protocol.ErrRemoteUnavailable:  ExitFailure,
 		protocol.ErrNotConfigured:      ExitConflict,
+		protocol.ErrMigrationRequired:  ExitConflict,
 		protocol.ErrLocked:             ExitConflict,
 		protocol.ErrNotFound:           ExitNotFound,
 		protocol.ErrMemberTaken:        ExitConflict,

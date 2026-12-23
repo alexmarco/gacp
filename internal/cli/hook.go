@@ -18,9 +18,11 @@ func installHook(repo string) (path, result string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	if _, err := store.Open(home); err != nil {
+	st, err := store.Open(home)
+	if err != nil {
 		return "", "", err
 	}
+	st.Close()
 	exe, err := os.Executable()
 	if err != nil {
 		return "", "", err
