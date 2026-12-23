@@ -33,6 +33,7 @@ var exitCodes = map[protocol.Code]int{
 	protocol.ErrDiscontinuity:      ExitFailure,
 	protocol.ErrUnregisteredMember: ExitConflict,
 	protocol.ErrNotConfigured:      ExitConflict,
+	protocol.ErrMigrationRequired:  ExitConflict,
 	protocol.ErrLocked:             ExitConflict,
 	protocol.ErrNotFound:           ExitNotFound,
 	protocol.ErrMemberTaken:        ExitConflict,

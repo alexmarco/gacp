@@ -6,6 +6,7 @@ Para instalar el cliente y probarlo con otra persona, sigue los [primeros pasos]
 
 | Quiero… | Comando |
 | :--- | :--- |
+| Migrar una instalación anterior a SQLite | `gacp migrate` |
 | Conectarme al hub o consultar mi alta | `gacp join <url> --account <cuenta>` |
 | Enviar un mensaje a Bob | `gacp send --to bob --body "La revisión está lista"` |
 | Publicar lo pendiente y recibir novedades | `gacp sync` |
@@ -53,19 +54,28 @@ config:
 ---
 treeView-beta
     accTitle: Estado local de GACP
-    accDescr: El directorio del cliente contiene la configuración, la copia del hub, los cursores, los identificadores vistos, un archivo por mensaje recibido y el último estado observado.
+    accDescr: SQLite guarda la configuración, los mensajes recibidos y el progreso de lectura. La copia Git guarda el buzón de salida y las ramas sincronizadas.
     "$GACP_HOME/"
-        "config.json" ## Identidad y conexión
-        "hub.git/" ## Copia local del hub
-        "cursors.json" ## Último commit leído por flujo
-        "seen.log" ## Identificadores ya vistos
-        "inbox/" ## Bandeja de entrada
-            "#lt;id#gt;.json" ## Un mensaje y su estado
-        "state.json" ## Último estado conocido
+        "state.db" ## Configuración, bandeja de entrada y progreso
+        "hub.git/" ## Buzón de salida y copia del hub
+        "lock" ## Durante el uso del cliente
 ```
 
 > [!IMPORTANT]
 > Borrar este directorio elimina todo el estado local, incluidos los mensajes que aún no se han publicado.
+
+### Migrar una instalación existente
+
+Cuando el cliente indique `E_MIGRATION_REQUIRED`, cierra los agentes y procesos que usen ese mismo `GACP_HOME` y ejecuta el nuevo cliente desde el terminal.
+
+```bash
+gacp migrate
+gacp sync
+```
+
+`gacp migrate` trabaja localmente. Importa los mensajes, el progreso de lectura y las confirmaciones pendientes a `state.db`. Conserva `hub.git`, renombra `config.json` a `config.json.legacy` y deja los demás archivos antiguos en su sitio como copia del momento anterior a la migración. A partir de ese momento, usa una versión del cliente con soporte para SQLite con ese directorio.
+
+Si la migración se interrumpe, vuelve a ejecutar `gacp migrate`. Si el cliente indica `E_LOCKED`, verifica que ningún proceso esté usando el directorio antes de retirar el archivo `lock`. La siguiente sincronización publica los envíos pendientes y recupera las confirmaciones ya registradas mediante su identificador de mensaje.
 
 ## Protección de las ramas
 
@@ -118,4 +128,4 @@ Todos los comandos escriben los datos en la salida estándar y los diagnósticos
 | 2                | Uso incorrecto o entrada inválida         | `E_INVALID_MESSAGE`, `E_TOO_LARGE`, y `E_USAGE` del propio cliente                                                                                            |
 | 3                | Permiso denegado                          | `E_PUBLISH_DENIED`                                                                                                                                            |
 | 4                | Recurso no encontrado                     | `E_NOT_FOUND` del propio cliente                                                                                                                              |
-| 5                | Conflicto o precondición no cumplida      | `E_REJECTED_NON_FF`, `E_UNREGISTERED_MEMBER`, y `E_NOT_CONFIGURED`, `E_LOCKED`, `E_MEMBER_TAKEN`, `E_ALREADY_CONFIGURED` y `E_HOOK_EXISTS` del propio cliente |
+| 5                | Conflicto o precondición no cumplida      | `E_REJECTED_NON_FF`, `E_UNREGISTERED_MEMBER`, y `E_NOT_CONFIGURED`, `E_MIGRATION_REQUIRED`, `E_LOCKED`, `E_MEMBER_TAKEN`, `E_ALREADY_CONFIGURED` y `E_HOOK_EXISTS` del propio cliente |

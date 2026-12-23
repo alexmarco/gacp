@@ -192,6 +192,7 @@ func CheckPrePush(input io.Reader, repoDir, home string) ([]Violation, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer st.Close()
 	repo := &gitx.Repo{Dir: repoDir}
 	objects, err := repo.Objects()
 	if err != nil {

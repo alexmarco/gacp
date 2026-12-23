@@ -473,6 +473,8 @@ Si el hub es el repositorio de trabajo de un proyecto, las ramas `gacp/` convive
 
 El cliente mantiene un repositorio local dedicado al hub (puede ser un clon desnudo) y, fuera de Git, el cursor de cada flujo y el registro de mensajes ya vistos. La copia local del buzón del miembro es la bandeja de salida de ese cliente (D19). Si un miembro usa varios clientes, cada uno tiene su copia, y se ponen de acuerdo al publicar (7.3).
 
+El cliente de referencia guarda el estado local fuera de Git en SQLite. El [directorio del cliente](../docs/cliente.md#directorio-de-estado-local) detalla dónde se guardan los mensajes y cómo se actualiza una instalación existente.
+
 ### 7.2. Algoritmo
 
 1. Validar cada mensaje contra el esquema y los límites. Si falla, devolver `E_INVALID_MESSAGE` o `E_TOO_LARGE` y no publicar nada.

@@ -34,6 +34,8 @@ Si prefieres instalar desde el terminal en un solo paso, pasa el script a Bash. 
 
 El instalador comprueba la suma y la versión del ejecutable antes de sustituirlo. Un fallo de descarga o verificación conserva la instalación anterior. Instala `gacp` (`gacp.exe` en Windows) en `~/.local/bin` por defecto. Puedes elegir otro directorio con la variable `GACP_INSTALL_DIR`. Añade el directorio elegido a tu `PATH` y ejecuta `gacp version` para comprobar la instalación.
 
+Si ya usabas el cliente y aparece `E_MIGRATION_REQUIRED`, sigue los [pasos de migración del estado local](cliente.md#migrar-una-instalación-existente).
+
 ## Unirse al hub
 
 Bob indica su cuenta del proveedor Git. El cliente propone el identificador `bob` y guarda la configuración localmente.

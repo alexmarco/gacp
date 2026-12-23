@@ -53,6 +53,7 @@ func newRootCommand(opts *options) *cobra.Command {
 	root.SetHelpTemplate(root.HelpTemplate() + "\nSpecification: " + documentationAt + "\n")
 	root.AddCommand(
 		newJoinCommand(opts),
+		newMigrateCommand(opts),
 		newSendCommand(opts),
 		newSyncCommand(opts),
 		newInboxCommand(opts),

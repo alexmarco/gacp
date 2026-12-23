@@ -18,9 +18,10 @@ const (
 
 // Client-side codes that are not part of the protocol.
 const (
-	ErrNotConfigured Code = "E_NOT_CONFIGURED"
-	ErrLocked        Code = "E_LOCKED"
-	ErrNotFound      Code = "E_NOT_FOUND"
+	ErrNotConfigured     Code = "E_NOT_CONFIGURED"
+	ErrMigrationRequired Code = "E_MIGRATION_REQUIRED"
+	ErrLocked            Code = "E_LOCKED"
+	ErrNotFound          Code = "E_NOT_FOUND"
 	// ErrMemberTaken: the member id is registered, revoked or requested by
 	// another account.
 	ErrMemberTaken Code = "E_MEMBER_TAKEN"

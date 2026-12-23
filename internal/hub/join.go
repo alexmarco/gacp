@@ -49,6 +49,7 @@ func Join(home string, options JoinOptions) (JoinResult, error) {
 	var protocolError *protocol.Error
 	switch {
 	case err == nil:
+		existing.Close()
 		if existing.Config.Hub != options.URL || existing.Config.Member != options.Member {
 			return result, &protocol.Error{
 				Code: protocol.ErrAlreadyConfigured,
@@ -58,7 +59,7 @@ func Join(home string, options JoinOptions) (JoinResult, error) {
 			}
 		}
 	case errors.As(err, &protocolError) && protocolError.Code == protocol.ErrNotConfigured:
-		if _, err := store.Init(home, store.Config{Hub: options.URL, Member: options.Member}); err != nil {
+		if err := store.Init(home, store.Config{Hub: options.URL, Member: options.Member}); err != nil {
 			return result, err
 		}
 	default:

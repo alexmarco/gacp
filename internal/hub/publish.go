@@ -57,14 +57,20 @@ func (c *Client) epochHeader(previous *protocol.RevokedAfter) (protocol.Message,
 // outbox (spec 7.2, steps 1-5). Once it returns, the messages are durable.
 func (c *Client) commitLocal(batch []protocol.Message) error {
 	messages := map[string][]byte{}
-	sizes := make([][]byte, 0, len(batch))
 	for _, message := range batch {
 		encoded, err := message.Encode()
 		if err != nil {
 			return err
 		}
 		messages[message.ID] = encoded
-		sizes = append(sizes, encoded)
+	}
+	return c.commitLocalBatch(messages)
+}
+
+func (c *Client) commitLocalBatch(messages map[string][]byte) error {
+	sizes := make([][]byte, 0, len(messages))
+	for _, data := range messages {
+		sizes = append(sizes, data)
 	}
 	if err := protocol.CheckBatch(sizes); err != nil {
 		return err
@@ -74,7 +80,7 @@ func (c *Client) commitLocal(batch []protocol.Message) error {
 	if err != nil {
 		return err
 	}
-	seenIDs := make([]string, 0, len(batch)+1)
+	seenIDs := make([]string, 0, len(messages)+1)
 	var current epochState
 	head := ""
 	if len(epochs) > 0 {
@@ -213,6 +219,9 @@ func (c *Client) pushPending(remote map[string]string) (int, error) {
 		for _, result := range results {
 			switch result.Status {
 			case gitx.PushAccepted:
+				if testHookAfterPush != nil {
+					testHookAfterPush()
+				}
 				if err := c.setRef(trackingRef(result.Ref), pushed[result.Ref]); err != nil {
 					return 0, err
 				}

@@ -130,52 +130,6 @@ func (c *Client) Sync() (SyncResult, error) {
 	return result, nil
 }
 
-// emitPendingAcks commits the acks recorded in the inbox but not yet
-// published (spec 9.2) to the outbox. It returns how many it committed.
-func (c *Client) emitPendingAcks() (int, error) {
-	entries, err := c.Store.Inbox()
-	if err != nil {
-		return 0, err
-	}
-	var pending []store.InboxEntry
-	var acks []protocol.Message
-	for _, entry := range entries {
-		if entry.PendingAck == "" {
-			continue
-		}
-		original, err := entry.Decoded()
-		if err != nil {
-			return 0, err
-		}
-		acks = append(acks, c.newMessage(protocol.Message{
-			To:             []string{original.From},
-			Type:           protocol.TypeAck,
-			ReplyTo:        original.ID,
-			ConversationID: original.Conversation(),
-			Status:         entry.PendingAck,
-		}))
-		pending = append(pending, entry)
-	}
-	for start := 0; start < len(acks); start += protocol.MaxBatchMessages {
-		end := min(start+protocol.MaxBatchMessages, len(acks))
-		if err := c.commitLocal(acks[start:end]); err != nil {
-			return start, err
-		}
-		for index := start; index < end; index++ {
-			entry := pending[index]
-			if entry.Acks == nil {
-				entry.Acks = map[string]string{}
-			}
-			entry.Acks[entry.PendingAck] = acks[index].ID
-			entry.PendingAck = ""
-			if err := c.Store.SaveInboxEntry(entry); err != nil {
-				return index, err
-			}
-		}
-	}
-	return len(acks), nil
-}
-
 // AckResult reports the new state of an inbox message.
 type AckResult struct {
 	ID     string `json:"id"`
@@ -201,6 +155,15 @@ func (c *Client) Ack(id, status string) (AckResult, error) {
 		return AckResult{}, err
 	}
 	if store.StatusRank(status) > store.StatusRank(entry.Status) {
+		if entry.PendingAck != "" {
+			if _, err := c.emitPendingAcks(); err != nil {
+				return AckResult{}, err
+			}
+			entry, err = c.Store.InboxEntry(id)
+			if err != nil {
+				return AckResult{}, err
+			}
+		}
 		entry.Status = status
 		if original.RequiresAck && entry.Acks[status] == "" {
 			entry.PendingAck = status
