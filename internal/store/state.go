@@ -1,136 +1,169 @@
 package store
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
-	"sort"
-	"strings"
 )
 
-// State is what the client last saw of the hub. gacp status shows it when
-// the hub cannot be reached.
+// State is what the client last saw of the hub.
 type State struct {
-	// LastSync is when a sync last completed against the hub.
-	LastSync string `json:"last_sync,omitempty"`
-	// ObservedAt is when Heads was read from the hub.
-	ObservedAt string `json:"observed_at,omitempty"`
-	// Heads is the hub's refs/heads/gacp/* listing at ObservedAt.
-	Heads map[string]string `json:"heads,omitempty"`
+	LastSync   string            `json:"last_sync,omitempty"`
+	ObservedAt string            `json:"observed_at,omitempty"`
+	Heads      map[string]string `json:"heads,omitempty"`
 }
 
-// State returns the saved state, empty if there is none.
 func (s *Store) State() (State, error) {
 	var state State
-	data, err := os.ReadFile(s.path("state.json"))
-	if errors.Is(err, fs.ErrNotExist) {
+	var data []byte
+	err := s.db.QueryRow("SELECT value FROM settings WHERE key = 'observation'").Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) {
 		return state, nil
 	}
 	if err != nil {
 		return state, err
 	}
-	if err := json.Unmarshal(data, &state); err != nil {
-		return State{}, fmt.Errorf("reading state.json: %w", err)
-	}
-	return state, nil
+	err = json.Unmarshal(data, &state)
+	return state, err
 }
 
-// SaveState persists the state atomically.
 func (s *Store) SaveState(state State) error {
-	data, err := json.MarshalIndent(state, "", "  ")
+	data, err := json.Marshal(state)
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(s.path("state.json"), append(data, '\n'))
+	_, err = s.db.Exec(`
+INSERT INTO settings (key, value) VALUES ('observation', ?)
+ON CONFLICT(key) DO UPDATE SET value = excluded.value
+`, data)
+	return err
 }
 
-// ScanInbox reads the inbox without stopping at damaged entries. Valid
-// entries are ordered by id; damaged ones are listed by file name without
-// the extension: unreadable files, files that are not JSON, entries whose id
-// does not match their file name and entries whose message cannot be decoded.
-func (s *Store) ScanInbox() (valid []InboxEntry, damaged []string, err error) {
-	files, err := filepath.Glob(s.path("inbox", "*.json"))
+func (s *Store) Cursors() (map[string]string, error) {
+	rows, err := s.db.Query("SELECT ref, commit_id FROM cursors")
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	sort.Strings(files)
-	for _, file := range files {
-		name := strings.TrimSuffix(filepath.Base(file), ".json")
-		data, err := os.ReadFile(file)
-		if err != nil {
-			damaged = append(damaged, name)
-			continue
+	defer rows.Close()
+	cursors := map[string]string{}
+	for rows.Next() {
+		var ref, commit string
+		if err := rows.Scan(&ref, &commit); err != nil {
+			return nil, err
 		}
-		var entry InboxEntry
-		if json.Unmarshal(data, &entry) != nil || entry.ID != name {
-			damaged = append(damaged, name)
-			continue
-		}
-		if _, err := entry.Decoded(); err != nil {
-			damaged = append(damaged, name)
-			continue
-		}
-		valid = append(valid, entry)
+		cursors[ref] = commit
 	}
-	return valid, damaged, nil
+	return cursors, rows.Err()
 }
 
-// RemoveInboxEntry deletes an inbox file by name, without the extension.
-func (s *Store) RemoveInboxEntry(name string) error {
-	if strings.ContainsAny(name, `/\`) || name == "" {
-		return fmt.Errorf("invalid inbox entry name %q", name)
-	}
-	if err := os.Remove(s.path("inbox", name+".json")); err != nil && !errors.Is(err, fs.ErrNotExist) {
+func (s *Store) SaveCursors(cursors map[string]string) error {
+	return s.transact(func(tx *sql.Tx) error {
+		if _, err := tx.Exec("DELETE FROM cursors"); err != nil {
+			return err
+		}
+		return insertCursors(tx, cursors)
+	})
+}
+
+func insertCursors(tx *sql.Tx, cursors map[string]string) error {
+	stmt, err := tx.Prepare("INSERT INTO cursors (ref, commit_id) VALUES (?, ?)")
+	if err != nil {
 		return err
 	}
-	return nil
-}
-
-// ForgetSeen removes ids from the seen registry so a sync delivers them
-// again. The registry is rewritten atomically.
-func (s *Store) ForgetSeen(ids ...string) error {
-	if s.seen == nil {
-		if err := s.loadSeen(); err != nil {
+	defer stmt.Close()
+	for ref, commit := range cursors {
+		if _, err := stmt.Exec(ref, commit); err != nil {
 			return err
 		}
 	}
-	forget := map[string]bool{}
-	for _, id := range ids {
-		forget[id] = true
+	return nil
+}
+
+func (s *Store) Seen(id string) (bool, error) {
+	var seen bool
+	err := s.db.QueryRow("SELECT EXISTS (SELECT 1 FROM seen WHERE id = ?)", id).Scan(&seen)
+	return seen, err
+}
+
+func (s *Store) MarkSeen(ids ...string) error {
+	if len(ids) == 0 {
+		return nil
 	}
-	var kept []string
-	for id := range s.seen {
-		if !forget[id] {
-			kept = append(kept, id)
-		}
-	}
-	sort.Strings(kept)
-	content := ""
-	if len(kept) > 0 {
-		content = strings.Join(kept, "\n") + "\n"
-	}
-	if err := writeFileAtomic(s.path("seen.log"), []byte(content)); err != nil {
+	return s.transact(func(tx *sql.Tx) error { return markSeen(tx, ids) })
+}
+
+func markSeen(tx *sql.Tx, ids []string) error {
+	stmt, err := tx.Prepare("INSERT INTO seen (id) VALUES (?) ON CONFLICT(id) DO NOTHING")
+	if err != nil {
 		return err
 	}
-	for id := range forget {
-		delete(s.seen, id)
+	defer stmt.Close()
+	for _, id := range ids {
+		if _, err := stmt.Exec(id); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
-// SeenIDs returns every id in the seen registry.
-func (s *Store) SeenIDs() (map[string]bool, error) {
-	if s.seen == nil {
-		if err := s.loadSeen(); err != nil {
-			return nil, err
+// InboxProblems detects missing deduplication records and unreadable payloads.
+func (s *Store) InboxProblems() (unseen, damaged []string, err error) {
+	rows, err := s.db.Query(`
+SELECT inbox.id, seen.id IS NULL,
+       CASE WHEN json_valid(CAST(message AS TEXT)) THEN
+            json_extract(CAST(message AS TEXT),'$.id') IS NOT inbox.id
+       ELSE 1 END AS damaged
+FROM inbox LEFT JOIN seen ON seen.id = inbox.id
+WHERE seen.id IS NULL OR damaged
+ORDER BY inbox.id
+`)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var missing, invalid bool
+		if err := rows.Scan(&id, &missing, &invalid); err != nil {
+			return nil, nil, err
+		}
+		if invalid {
+			damaged = append(damaged, id)
+		} else if missing {
+			unseen = append(unseen, id)
 		}
 	}
-	ids := make(map[string]bool, len(s.seen))
-	for id := range s.seen {
-		ids[id] = true
-	}
-	return ids, nil
+	return unseen, damaged, rows.Err()
+}
+
+// RepairInbox marks intact entries as seen and resets cursors to recover damaged
+// entries. A damaged entry with a durable acknowledgement needs manual recovery.
+func (s *Store) RepairInbox(unseen, damaged []string) error {
+	return s.transact(func(tx *sql.Tx) error {
+		if err := markSeen(tx, unseen); err != nil {
+			return err
+		}
+		for _, id := range damaged {
+			result, err := tx.Exec("DELETE FROM inbox WHERE id = ? AND pending = ''", id)
+			if err != nil {
+				return err
+			}
+			count, err := result.RowsAffected()
+			if err != nil {
+				return err
+			}
+			if count == 0 {
+				return fmt.Errorf("cannot rebuild inbox entry %s with a pending acknowledgement; restore a backup of state.db", id)
+			}
+			if _, err := tx.Exec("DELETE FROM seen WHERE id = ?", id); err != nil {
+				return err
+			}
+		}
+		if len(damaged) > 0 {
+			_, err := tx.Exec("DELETE FROM cursors")
+			return err
+		}
+		return nil
+	})
 }

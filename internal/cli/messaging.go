@@ -211,15 +211,16 @@ func newInboxCommand(opts *options) *cobra.Command {
 				return err
 			}
 			defer client.Close()
-			entries, err := client.Store.Inbox()
+			readInbox := client.Store.UnprocessedInbox
+			if all {
+				readInbox = client.Store.Inbox
+			}
+			entries, err := readInbox()
 			if err != nil {
 				return err
 			}
 			summaries := []inboxSummary{}
 			for _, entry := range entries {
-				if !all && entry.Status == "processed" {
-					continue
-				}
 				message, err := entry.Decoded()
 				if err != nil {
 					return err

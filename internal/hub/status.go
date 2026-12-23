@@ -91,17 +91,8 @@ func (c *Client) Status() (Status, error) {
 	if status.PendingBatches, err = c.countPending(); err != nil {
 		return status, err
 	}
-	entries, _, err := c.Store.ScanInbox()
-	if err != nil {
+	if status.Unread, status.PendingAcks, err = c.Store.InboxCounts(); err != nil {
 		return status, err
-	}
-	for _, entry := range entries {
-		if entry.Status == protocol.AckStatuses[0] {
-			status.Unread++
-		}
-		if entry.PendingAck != "" {
-			status.PendingAcks++
-		}
 	}
 
 	refs, err := c.refs()
